@@ -35,7 +35,7 @@
 ```bash
 npm install
 npm start        # Electron 으로 실행
-npm run verify   # 기본 검수 + 메인 프로세스 테스트 (21개 시나리오)
+npm run verify   # 기본 검수 + 메인 프로세스 테스트 (16개 시나리오)
 npm run dist     # Windows portable + setup exe 빌드
 ```
 
