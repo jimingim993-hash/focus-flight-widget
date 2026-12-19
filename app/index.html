@@ -1,0 +1,2798 @@
+<!doctype html>
+<html lang="ko" data-wide data-theme="day" data-app-version="1.0.0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#5AA7EC">
+<meta name="description" content="탑승권을 찢고 이륙하는 집중 비행 타이머 — 비행 기록과 마일리지가 쌓이는 포커스 플라이트 위젯">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="포커스 플라이트">
+<title>포커스 플라이트 · 집중 비행 위젯</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('ff.theme');
+    if (t === 'day' || t === 'sunset' || t === 'night') { document.documentElement.dataset.theme = t; }
+    else {
+      var h = new Date().getHours();
+      document.documentElement.dataset.theme = (h >= 6 && h < 17) ? 'day' : ((h >= 17 && h < 19) ? 'sunset' : 'night');
+    }
+  }catch(e){}
+  /* PC 위젯(Electron)이면 첫 그리기 전에 접힘 상태를 표시해둔다 */
+  try{
+    if (window.focusflight && window.focusflight.isDesktop){
+      document.documentElement.classList.add('desktop-root');
+      if (window.focusflight.isCollapsedSync && window.focusflight.isCollapsedSync()) document.documentElement.classList.add('collapsed-root');
+      document.addEventListener('DOMContentLoaded', function(){
+        if (!document.body) return;
+        document.body.classList.add('is-desktop');
+        if (document.documentElement.classList.contains('collapsed-root')) document.body.classList.add('collapsed');
+      });
+    }
+  }catch(e){}
+})();
+</script>
+<style>
+/*
+  이 화면이 무엇이 될 수 있는지 — 서로 다른 물성 셋:
+   1) 구름 위를 나는 여객기 기내 — 알루미늄 빛 타원 창틀, 창 너머 하늘과 날개, 트레이 위에 놓인 종이 탑승권.
+   2) 공항 탑승구 카운터 — 감열지 탑승권과 검은 출발 안내판.
+   3) 야간 관제실 — 어두운 유리 위에 뜬 항로 모니터.
+  고른 것: 1) 기내 창가 좌석. 이 요청(FocusFlight 같은 공부 타이머)에서만 나오는 물건은 "한 편의 비행" 그 자체라서.
+  바탕(ground): 화면 전체가 하늘이다. 맑은 낮은 하늘색(#5AA7EC → #E9F6FF), 노을은 자줏빛에서 주황(#221548 → #FFD79A),
+  밤은 별이 뜬 남색(#030918 → #18356B). 그 하늘 위에 유리처럼 비치는 패널(--panel)이 앉고,
+  탑승권과 비행 기록만은 따뜻한 종이(#FFFDF6)로, 항로 지도만은 어두운 관제 유리(#061226)로 앉는다.
+  글씨: 제목 Do Hyeon, 공항 코드·계기 숫자 Barlow Condensed, 탑승권·계기판 잔글씨 JetBrains Mono, 본문 Pretendard.
+*/
+*,*::before,*::after{box-sizing:border-box}
+*{-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html{background:var(--sky);min-height:100%;-webkit-text-size-adjust:100%;scrollbar-gutter:stable}
+
+/* ---------- themes ---------- */
+:root{
+  --f-body:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-display:"Do Hyeon","Pretendard",sans-serif;
+  --f-latin:"Barlow Condensed","JetBrains Mono","Pretendard",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --paper:#FFFDF6;
+  --paper-2:#F6F0E2;
+  --paper-ink:#10263C;
+  --paper-ink-2:#4A6177;
+  --paper-line:#D8D0BE;
+  --paper-accent:#C9304A;
+  --stamp:#2C7A58;
+}
+html[data-theme="day"]{
+  --sky:linear-gradient(180deg,#5AA7EC 0%,#86C4F6 26%,#BDE2FC 58%,#E9F6FF 100%);
+  --ink:#0A2A4A;
+  --ink-2:#0C2D50;
+  --ink-faint:#33587C;
+  --panel:rgba(255,255,255,.74);
+  --panel-line:rgba(255,255,255,.85);
+  --panel-shadow:0 14px 34px -22px rgba(8,42,86,.55);
+  --chip:rgba(255,255,255,.7);
+  --chip-line:rgba(10,42,74,.12);
+  --sel-bg:#C9304A;
+  --sel-ink:#FFFFFF;
+  --accent:#C9304A;
+  --accent-soft:rgba(201,48,74,.10);
+  --tray:#E9F4FE;
+  --tray-line:rgba(10,42,74,.08);
+  --topbar-bg:rgba(236,247,255,.86);
+  --hairline:rgba(10,42,74,.10);
+  --btn-primary-bg:#C9304A;
+  --btn-primary-ink:#FFFFFF;
+  --btn-ghost-bg:rgba(255,255,255,.72);
+  --tabbar-bg:rgba(255,255,255,.88);
+  --tab-ink:#0A2A4A;
+  --sheet-bg:#F7FBFF;
+  --sheet-line:rgba(10,42,74,.08);
+  --danger:#B3261E;
+  --deco-cloud:#FFFFFF;
+  --deco-cloud-op:.55;
+  --win-sky:linear-gradient(180deg,#1E73CF 0%,#57A8EE 42%,#B7E0FF 80%,#EAF7FF 100%);
+  --cloud:#FFFFFF;
+  --cloud-op:.95;
+  --wing:#173F68;
+  --wing-edge:#2A5C8E;
+  --sun-bg:radial-gradient(circle at 35% 35%,#FFFBE6 0%,#FFE99A 45%,#FFD25E 70%,rgba(255,210,94,0) 72%);
+  --frame:linear-gradient(145deg,#FFFFFF 0%,#C9D6E5 30%,#F2F6FA 55%,#A6B7CB 100%);
+  --frame-shadow:0 26px 50px -20px rgba(0,30,70,.6);
+  --glass-shadow:inset 0 0 0 2px rgba(255,255,255,.35),inset 0 10px 28px rgba(0,10,30,.55);
+  --fill-grad:linear-gradient(90deg,#E2556B,#FFB84D);
+  --toast-bg:#0B2A4A;
+  --toast-ink:#FFFFFF;
+}
+html[data-theme="sunset"]{
+  --sky:linear-gradient(180deg,#221548 0%,#4E2A78 22%,#A6447A 44%,#E56E5E 62%,#FF9E5E 80%,#FFD79A 100%);
+  --ink:#FFF7EC;
+  --ink-2:#FFE3C8;
+  --ink-faint:#F4C9B8;
+  --panel:rgba(40,19,70,.56);
+  --panel-line:rgba(255,255,255,.18);
+  --panel-shadow:0 16px 36px -20px rgba(10,0,40,.65);
+  --chip:rgba(255,255,255,.13);
+  --chip-line:rgba(255,255,255,.22);
+  --sel-bg:#FFD36E;
+  --sel-ink:#3A1D08;
+  --accent:#FFD36E;
+  --accent-soft:rgba(255,211,110,.16);
+  --tray:#3A215C;
+  --tray-line:rgba(255,255,255,.12);
+  --topbar-bg:rgba(40,19,76,.82);
+  --hairline:rgba(255,255,255,.14);
+  --btn-primary-bg:#FFD36E;
+  --btn-primary-ink:#3A1D08;
+  --btn-ghost-bg:rgba(255,255,255,.14);
+  --tabbar-bg:rgba(38,18,70,.88);
+  --tab-ink:#FFF7EC;
+  --sheet-bg:#2A1647;
+  --sheet-line:rgba(255,255,255,.14);
+  --danger:#FF9E9E;
+  --deco-cloud:#FFCDB0;
+  --deco-cloud-op:.3;
+  --win-sky:linear-gradient(180deg,#2B1A5A 0%,#763C86 32%,#D4596C 56%,#F59655 77%,#FFD48A 100%);
+  --cloud:#FFD2B8;
+  --cloud-op:.8;
+  --wing:#361B44;
+  --wing-edge:#5A3268;
+  --sun-bg:radial-gradient(circle at 50% 50%,#FFF4D6 0%,#FFE08A 40%,#FF9F4A 65%,rgba(255,159,74,0) 72%);
+  --frame:linear-gradient(145deg,#FFE8D6 0%,#DDA9A6 30%,#F8D9C0 55%,#9E7280 100%);
+  --frame-shadow:0 26px 50px -20px rgba(30,0,50,.7);
+  --glass-shadow:inset 0 0 0 2px rgba(255,255,255,.25),inset 0 10px 28px rgba(20,0,30,.55);
+  --fill-grad:linear-gradient(90deg,#FF9A6B,#FFE08A);
+  --toast-bg:#FFD36E;
+  --toast-ink:#3A1D08;
+}
+html[data-theme="night"]{
+  --sky:linear-gradient(180deg,#030918 0%,#071433 40%,#0E2350 72%,#18356B 100%);
+  --ink:#EEF4FF;
+  --ink-2:#CCDCF8;
+  --ink-faint:#9FB6DE;
+  --panel:rgba(9,20,50,.62);
+  --panel-line:rgba(140,180,255,.18);
+  --panel-shadow:0 16px 38px -20px rgba(0,0,10,.75);
+  --chip:rgba(255,255,255,.08);
+  --chip-line:rgba(140,180,255,.22);
+  --sel-bg:#FFD36E;
+  --sel-ink:#241A06;
+  --accent:#FFD36E;
+  --accent-soft:rgba(255,211,110,.13);
+  --tray:#0E1E46;
+  --tray-line:rgba(140,180,255,.14);
+  --topbar-bg:rgba(5,13,38,.84);
+  --hairline:rgba(140,180,255,.14);
+  --btn-primary-bg:#FFD36E;
+  --btn-primary-ink:#241A06;
+  --btn-ghost-bg:rgba(255,255,255,.09);
+  --tabbar-bg:rgba(6,15,42,.9);
+  --tab-ink:#EEF4FF;
+  --sheet-bg:#0D1B40;
+  --sheet-line:rgba(140,180,255,.14);
+  --danger:#FF9E9E;
+  --deco-cloud:#21407C;
+  --deco-cloud-op:.25;
+  --win-sky:linear-gradient(180deg,#020714 0%,#0A1A45 52%,#1B3770 100%);
+  --cloud:#3A578F;
+  --cloud-op:.55;
+  --wing:#040A1A;
+  --wing-edge:#1D3766;
+  --sun-bg:radial-gradient(circle at 38% 38%,#FFFDF0 0%,#F3EFD4 55%,#D9D3B4 70%,rgba(217,211,180,0) 72%);
+  --frame:linear-gradient(145deg,#DDE7F8 0%,#6C81A6 30%,#A5B7D8 55%,#3D4C6C 100%);
+  --frame-shadow:0 26px 54px -18px rgba(0,0,0,.8);
+  --glass-shadow:inset 0 0 0 2px rgba(200,220,255,.2),inset 0 10px 28px rgba(0,0,0,.6);
+  --fill-grad:linear-gradient(90deg,#5FA8FF,#FFE08A);
+  --toast-bg:#F4F8FF;
+  --toast-ink:#0A1E3C;
+}
+
+body{
+  margin:0;padding:0;
+  min-height:100vh;min-height:100dvh;
+  font-family:var(--f-body);
+  color:var(--ink);
+  line-height:1.5;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+  overflow-x:hidden;
+  background:transparent;
+  padding-bottom:calc(96px + env(safe-area-inset-bottom));
+  transition:color .3s;
+}
+body.sheet-on,body.overlay-on{overflow:hidden}
+button,input{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #FFD36E;outline-offset:2px}
+
+/* ---------- sky decoration ---------- */
+.sky-deco{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.sky-deco .dc{position:absolute;border-radius:999px;background:var(--deco-cloud);opacity:var(--deco-cloud-op);filter:blur(22px);animation:decoDrift linear infinite}
+.sky-deco .dc1{width:340px;height:92px;top:12%;left:-10%;animation-duration:130s}
+.sky-deco .dc2{width:220px;height:64px;top:30%;left:-10%;animation-duration:100s;animation-delay:-45s}
+.sky-deco .dc3{width:420px;height:112px;top:74%;left:-10%;animation-duration:160s;animation-delay:-80s}
+@keyframes decoDrift{from{transform:translateX(-30vw)}to{transform:translateX(130vw)}}
+.deco-stars{position:absolute;inset:0;opacity:0;transition:opacity .6s}
+html[data-theme="night"] .deco-stars{opacity:1}
+.deco-stars i{position:absolute;border-radius:50%;background:#FFFFFF;animation:twinkle 3.6s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:.95;transform:scale(1.1)}}
+
+.app{position:relative;z-index:1;max-width:880px;margin:0 auto;padding:0 14px}
+
+/* ---------- topbar ---------- */
+.topbar{
+  position:sticky;top:0;z-index:30;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:0 -14px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;
+  background:var(--topbar-bg);
+  backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);
+  border-bottom:1px solid var(--hairline);
+}
+.topbar.is-hidden{display:none}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.brand-mark{flex:none;width:26px;height:26px;color:var(--ink);display:grid;place-items:center}
+.brand-mark svg{transform:rotate(45deg)}
+.brand-text{min-width:0}
+.brand-text h1{margin:0;font-family:var(--f-display);font-weight:400;font-size:19px;line-height:1.1;letter-spacing:.01em;color:var(--ink);white-space:nowrap}
+.brand-text p{margin:1px 0 0;font:600 10px/1.2 var(--f-latin);letter-spacing:.2em;color:var(--ink-2)}
+.theme-switch{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--chip);border:1px solid var(--chip-line);flex:none}
+.th-btn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--ink);display:grid;place-items:center;opacity:.58;transition:opacity .2s,background .2s,transform .12s;padding:0}
+.th-btn:active{transform:scale(.93)}
+.th-btn[aria-pressed="true"]{opacity:1;background:var(--sel-bg);color:var(--sel-ink)}
+
+/* ---------- shared ---------- */
+.screen{padding-top:6px}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--panel-line);
+  border-radius:24px;
+  padding:18px 16px;
+  backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);
+  box-shadow:var(--panel-shadow);
+}
+.sec-head{margin-bottom:12px}
+.sec-head.row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sec-title{margin:0;font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.25;letter-spacing:.01em;color:var(--ink)}
+.sec-sub{margin:3px 0 0;font-size:13px;font-weight:600;color:var(--ink-faint);line-height:1.45}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.btn-primary{
+  min-height:48px;padding:0 20px;border-radius:16px;border:0;
+  background:var(--btn-primary-bg);color:var(--btn-primary-ink);
+  font:700 14.5px var(--f-body);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  transition:transform .12s ease,filter .2s;
+}
+.btn-primary:active{transform:scale(.97);filter:brightness(.96)}
+.btn-ghost{
+  min-height:48px;padding:0 18px;border-radius:16px;border:1.5px solid var(--chip-line);
+  background:var(--btn-ghost-bg);color:var(--ink);
+  font:700 14.5px var(--f-body);transition:transform .12s ease;
+}
+.btn-ghost:active{transform:scale(.97)}
+.btn-danger{
+  min-height:48px;padding:0 18px;border-radius:16px;border:0;background:#D14343;color:#fff;
+  font:700 14.5px var(--f-body);transition:transform .12s ease;
+}
+.btn-danger:active{transform:scale(.97)}
+
+/* ---------- boarding screen ---------- */
+.board-grid{display:grid;gap:14px}
+.board-grid .col{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (min-width:780px){
+  .board-grid{grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);align-items:start}
+}
+.active-banner{
+  display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:10px 12px;
+  border-radius:18px;background:var(--panel);border:1px solid var(--panel-line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--panel-shadow);
+}
+.ab-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#2FBF71;box-shadow:0 0 0 4px rgba(47,191,113,.22);animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.8);opacity:.6}}
+.ab-text{flex:1;min-width:0}
+.ab-text b{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-text small{display:block;margin-top:1px;font:500 12px var(--f-mono);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-btn{flex:none;min-height:44px;padding:0 12px;border-radius:12px;border:0;background:var(--sel-bg);color:var(--sel-ink);font:700 12.5px var(--f-body)}
+
+.origin-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.origin-chip{
+  min-height:58px;padding:6px 2px;border-radius:16px;border:1.5px solid var(--chip-line);
+  background:var(--chip);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  transition:transform .12s ease,background .2s,color .2s,border-color .2s;
+}
+.origin-chip b{font:600 19px/1 var(--f-latin);letter-spacing:.03em}
+.origin-chip span{font-size:12px;font-weight:600}
+.origin-chip:active{transform:scale(.96)}
+.origin-chip[aria-checked="true"]{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent;box-shadow:0 8px 18px -10px rgba(0,0,0,.5)}
+
+.btn-random{
+  flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--chip-line);
+  background:var(--chip);color:var(--ink);font:700 13px var(--f-body);white-space:nowrap;
+  display:inline-flex;align-items:center;gap:6px;transition:transform .12s ease;
+}
+.btn-random:active{transform:scale(.96)}
+
+.dest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dest-btn{
+  display:flex;align-items:center;gap:8px;min-height:54px;padding:8px 10px;text-align:left;
+  border-radius:16px;border:1.5px solid var(--chip-line);background:var(--chip);color:var(--ink);
+  transition:transform .12s ease,background .2s,color .2s,border-color .2s;
+}
+.dest-btn:active{transform:scale(.97)}
+.dest-btn .df{flex:none;font-size:18px;line-height:1}
+.dest-main{display:flex;flex-direction:column;min-width:0;flex:1}
+.dest-main b{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dest-main small{font:600 11.5px/1.3 var(--f-mono);opacity:.75;letter-spacing:.02em;white-space:nowrap}
+.dest-btn[aria-checked="true"]{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+.dest-btn[aria-checked="true"] .dest-main small{opacity:.85}
+.dest-btn.picked{animation:pickPulse .5s ease}
+@keyframes pickPulse{0%{transform:scale(1)}40%{transform:scale(1.05)}100%{transform:scale(1)}}
+.dest-more{
+  width:100%;min-height:44px;margin-top:8px;border-radius:14px;border:1.5px dashed var(--chip-line);
+  background:transparent;color:var(--ink-2);font:700 13px var(--f-body);
+}
+.dest-more:active{transform:scale(.98)}
+
+.dur-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.dur-btn{
+  position:relative;min-height:62px;padding:8px 2px 6px;border-radius:16px;border:1.5px solid var(--chip-line);
+  background:var(--chip);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:transform .12s ease,background .2s,color .2s,border-color .2s;
+}
+.dur-btn b{font:600 25px/1 var(--f-latin);letter-spacing:.02em}
+.dur-btn span{font-size:11.5px;font-weight:600;opacity:.8;margin-top:1px}
+.dur-btn em{
+  position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+  font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;
+  background:#F4B63F;color:#3A2403;white-space:nowrap;box-shadow:0 3px 8px -3px rgba(0,0,0,.35);
+}
+.dur-btn:active{transform:scale(.96)}
+.dur-btn[aria-checked="true"]{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+
+.dur-custom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.dur-custom label{font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.dur-input-wrap{
+  display:flex;align-items:center;gap:6px;height:46px;padding:0 12px;border-radius:14px;
+  background:var(--chip);border:1.5px solid var(--chip-line);transition:border-color .2s;
+}
+.dur-input-wrap.is-bad{border-color:#E05555}
+.dur-input-wrap input{
+  width:76px;height:100%;border:0;background:transparent;color:var(--ink);outline:none;
+  font:600 20px/1 var(--f-latin);text-align:right;-moz-appearance:textfield;appearance:textfield;
+}
+.dur-input-wrap input::-webkit-outer-spin-button,.dur-input-wrap input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.dur-input-wrap input::placeholder{color:var(--ink-faint);opacity:.75;font-size:15px}
+.dur-input-wrap span{font-size:13px;font-weight:700;color:var(--ink-2)}
+.shake{animation:shake .32s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.dur-error{margin:8px 0 0;font-size:12.5px;font-weight:700;color:var(--danger)}
+.routine-hint{margin:12px 0 0;padding:8px 12px;border-radius:12px;background:var(--accent-soft);font-size:12.5px;font-weight:700;color:var(--ink-2);line-height:1.45}
+
+.seat-row{display:flex;flex-wrap:wrap;gap:8px}
+.seat-chip,.seat-add{
+  min-height:46px;padding:0 14px;border-radius:999px;font:700 13.5px var(--f-body);
+  display:inline-flex;align-items:center;gap:6px;transition:transform .12s ease,background .2s,color .2s;
+}
+.seat-chip{border:1.5px solid var(--chip-line);background:var(--chip);color:var(--ink)}
+.seat-chip:active,.seat-add:active{transform:scale(.96)}
+.seat-chip[aria-checked="true"]{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+.seat-add{border:1.5px dashed var(--chip-line);background:transparent;color:var(--ink-2)}
+.seat-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.seat-form input{
+  flex:1;min-width:120px;height:46px;padding:0 14px;border-radius:14px;border:1.5px solid var(--chip-line);
+  background:var(--chip);color:var(--ink);font:600 14px var(--f-body);outline:none;
+}
+.seat-form input::placeholder{color:var(--ink-faint)}
+.seat-form-add{height:46px;padding:0 18px;border-radius:14px;border:0;background:var(--sel-bg);color:var(--sel-ink);font:700 14px var(--f-body)}
+.seat-form-cancel{height:46px;padding:0 12px;border-radius:14px;border:0;background:transparent;color:var(--ink-2);font:600 13.5px var(--f-body)}
+
+/* boarding pass tray + paper */
+.pass-holder{background:var(--tray);border:1px solid var(--tray-line);border-radius:24px;padding:14px 12px 10px;box-shadow:var(--panel-shadow)}
+.pass-paper{background:var(--paper);color:var(--paper-ink);border-radius:16px;overflow:hidden;box-shadow:0 10px 24px -14px rgba(10,25,45,.45);position:relative;will-change:transform}
+.pass-main{padding:14px 16px 12px}
+.pass-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pass-air{display:flex;align-items:center;gap:6px;font:700 13px var(--f-latin);letter-spacing:.14em;color:var(--paper-ink)}
+.pass-air svg{transform:rotate(45deg)}
+.pass-kind{font:600 10px var(--f-mono);letter-spacing:.14em;color:var(--paper-ink-2);white-space:nowrap}
+.pass-route{display:flex;align-items:center;gap:8px;margin-top:10px}
+.ap{flex:none;min-width:70px}
+.ap-code{font:600 42px/0.95 var(--f-latin);letter-spacing:.02em}
+.ap-city{font-size:13px;font-weight:700;color:var(--paper-ink-2);margin-top:2px}
+.ap.right{text-align:right}
+.pass-mid{flex:1;display:flex;align-items:center;gap:6px;color:var(--paper-ink-2);min-width:0}
+.pass-mid::before,.pass-mid::after{content:'';flex:1;border-top:1.5px dashed var(--paper-line)}
+.pass-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--paper-line)}
+.pass-grid span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--paper-ink-2)}
+.pass-grid b{display:block;font:700 15px/1.35 var(--f-mono);margin-top:1px;white-space:nowrap}
+.pass-purpose{display:flex;align-items:center;gap:8px;margin-top:9px}
+.pass-purpose span{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--paper-ink-2)}
+.pass-purpose b{font-size:15px;font-weight:700}
+.pass-barcode{height:18px;margin-top:10px;border-radius:2px;opacity:.72;background:repeating-linear-gradient(90deg,#1B2A3A 0 2px,transparent 2px 5px,#1B2A3A 5px 6px,transparent 6px 10px,#1B2A3A 10px 13px,transparent 13px 15px)}
+.pass-perf{position:relative;height:0;border-top:2px dashed var(--paper-line)}
+.notch{position:absolute;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--tray)}
+.notch.l{left:-10px}
+.notch.r{right:-10px}
+.pass-stub{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px 12px;background:var(--paper-2)}
+.stub-l b,.stub-r b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stub-l b{font:700 15px var(--f-latin);letter-spacing:.04em}
+.stub-r b{font:700 20px var(--f-latin);letter-spacing:.04em;text-align:right}
+.stub-l span,.stub-r span{display:block;font:500 10.5px var(--f-mono);color:var(--paper-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stub-r{text-align:right;min-width:0}
+.stub-l{min-width:0}
+.pass-note{margin:9px 4px 2px;font-size:12px;font-weight:600;color:var(--ink-2);text-align:center}
+.pass-paper.tearing .pass-main{animation:mainLift .68s cubic-bezier(.3,.7,.3,1) forwards}
+.pass-paper.tearing .pass-stub{animation:stubDrop .68s cubic-bezier(.4,.05,.7,.6) forwards}
+@keyframes mainLift{0%{transform:none}100%{transform:translateY(-8px) rotate(-1deg)}}
+@keyframes stubDrop{0%{transform:translateY(0) rotate(0);opacity:1}30%{transform:translateY(5px) rotate(1.2deg)}100%{transform:translate(34px,96px) rotate(10deg);opacity:0}}
+
+.btn-takeoff{
+  width:100%;min-height:58px;border-radius:20px;border:0;
+  background:var(--btn-primary-bg);color:var(--btn-primary-ink);
+  font:700 17px var(--f-body);letter-spacing:-.01em;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 14px 26px -14px rgba(0,10,30,.6);
+  transition:transform .12s ease,filter .2s;
+}
+.btn-takeoff:active{transform:scale(.975);filter:brightness(.96)}
+
+/* ---------- flight screen ---------- */
+.screen-flight{max-width:480px;margin:0 auto}
+.flight-idle{
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;
+  margin-top:14px;padding:calc(18px + env(safe-area-inset-top)) 18px 26px;
+  background:var(--panel);border:1px solid var(--panel-line);border-radius:26px;
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:var(--panel-shadow);
+}
+.idle-window{width:min(48vw,160px);aspect-ratio:3/3.6;border-radius:48% / 40%;padding:10px;background:var(--frame);box-shadow:var(--frame-shadow);margin-bottom:8px}
+.idle-sky{position:relative;width:100%;height:100%;border-radius:46% / 38%;overflow:hidden;background:var(--win-sky)}
+.idle-cloud{position:absolute;display:block;height:13%;width:42%;border-radius:999px;background:var(--cloud);opacity:var(--cloud-op)}
+.idle-cloud.i1{top:30%;left:8%;animation:idleDrift 9s ease-in-out infinite alternate}
+.idle-cloud.i2{top:56%;left:36%;width:34%;animation:idleDrift 12s ease-in-out infinite alternate-reverse}
+.idle-cloud.i3{top:43%;left:4%;width:26%;animation:idleDrift 10s ease-in-out infinite alternate;animation-delay:-3s}
+@keyframes idleDrift{from{transform:translateX(0)}to{transform:translateX(26px)}}
+.flight-idle h2{margin:0;font-family:var(--f-display);font-weight:400;font-size:22px;color:var(--ink)}
+.flight-idle p{margin:0 0 8px;font-size:13.5px;font-weight:600;color:var(--ink-2);line-height:1.6}
+
+.flight-shell{display:flex;flex-direction:column;gap:12px;padding-bottom:10px}
+.flight-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:calc(10px + env(safe-area-inset-top))}
+.route-pill{
+  display:inline-flex;align-items:center;gap:6px;min-height:42px;max-width:64%;padding:0 14px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--panel-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  font:700 13.5px var(--f-body);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.route-pill > span{flex:none}
+.route-pill b{font-family:var(--f-mono);font-size:12.5px;letter-spacing:.02em;flex:none}
+.route-pill #ftRoute{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.route-pill .rp-sep{opacity:.5}
+@media (max-width:379px){ .route-pill .rp-no{display:none} }
+.ft-actions{display:flex;gap:8px;flex:none}
+.icon-btn{
+  width:46px;height:46px;border-radius:50%;border:1px solid var(--panel-line);
+  background:var(--panel);color:var(--ink);display:grid;place-items:center;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .12s ease,background .2s;padding:0;
+}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn .slash{display:none}
+.icon-btn.is-muted .slash{display:block}
+
+.view-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--panel);border:1px solid var(--panel-line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.view-toggle button{min-height:44px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:700 13px var(--f-body);transition:background .2s,color .2s}
+.view-toggle button[aria-selected="true"]{background:var(--sel-bg);color:var(--sel-ink)}
+
+.view{display:flex;justify-content:center;padding:2px 0}
+.window-frame{
+  position:relative;width:min(66vw,268px,44vh);aspect-ratio:3 / 3.75;padding:15px;
+  border-radius:48% / 40%;
+  background:var(--frame);
+  box-shadow:var(--frame-shadow),inset 0 1px 1px rgba(255,255,255,.85),inset 0 -3px 8px rgba(0,0,0,.25);
+}
+.window-glass{
+  position:absolute;inset:15px;border-radius:45% / 37%;overflow:hidden;background:var(--win-sky);
+  box-shadow:var(--glass-shadow);
+}
+.w-sun{position:absolute;z-index:1;width:44%;aspect-ratio:1;border-radius:50%;background:var(--sun-bg);top:8%;right:8%}
+html[data-theme="sunset"] .w-sun{top:auto;bottom:22%;right:auto;left:26%;width:56%}
+html[data-theme="night"] .w-sun{width:30%;top:10%;right:13%;filter:drop-shadow(0 0 12px rgba(240,236,200,.35))}
+html[data-theme="night"] .w-sun::after{content:'';position:absolute;width:86%;height:86%;border-radius:50%;background:#081638;top:-12%;left:-20%}
+.w-stars{position:absolute;inset:0;z-index:1;opacity:0;transition:opacity .5s}
+html[data-theme="night"] .w-stars{opacity:1}
+.w-stars i{position:absolute;border-radius:50%;background:#FFFFFF;animation:twinkle 3.2s ease-in-out infinite}
+.w-clouds{position:absolute;inset:0;z-index:2;overflow:hidden}
+.w-cloud{position:absolute;display:block;border-radius:999px;background:var(--cloud);opacity:var(--cloud-op)}
+.w-cloud::before,.w-cloud::after{content:'';position:absolute;border-radius:50%;background:inherit}
+.w-cloud.c1{width:134px;height:34px;top:31%;left:0;animation:cloudDrift 30s linear infinite;animation-delay:-9s}
+.w-cloud.c1::before{width:56px;height:56px;top:-27px;left:22px}
+.w-cloud.c1::after{width:40px;height:40px;top:-16px;left:66px}
+.w-cloud.c2{width:96px;height:26px;top:52%;left:0;opacity:calc(var(--cloud-op) * .82);animation:cloudDrift 22s linear infinite;animation-delay:-14s}
+.w-cloud.c2::before{width:42px;height:42px;top:-20px;left:14px}
+.w-cloud.c2::after{width:30px;height:30px;top:-12px;left:46px}
+.w-cloud.c3{width:160px;height:40px;top:12%;left:0;opacity:calc(var(--cloud-op) * .7);animation:cloudDrift 44s linear infinite;animation-delay:-28s}
+.w-cloud.c3::before{width:64px;height:64px;top:-30px;left:28px}
+.w-cloud.c3::after{width:48px;height:48px;top:-20px;left:80px}
+.w-cloud.c4{width:112px;height:30px;top:68%;left:0;opacity:calc(var(--cloud-op) * .9);animation:cloudDrift 17s linear infinite;animation-delay:-4s}
+.w-cloud.c4::before{width:46px;height:46px;top:-22px;left:18px}
+.w-cloud.c4::after{width:34px;height:34px;top:-14px;left:54px}
+.w-cloud.c5{width:80px;height:22px;top:41%;left:0;opacity:calc(var(--cloud-op) * .75);animation:cloudDrift 36s linear infinite;animation-delay:-20s}
+.w-cloud.c5::before{width:36px;height:36px;top:-17px;left:12px}
+.w-cloud.c5::after{width:26px;height:26px;top:-11px;left:38px}
+@keyframes cloudDrift{from{transform:translateX(-180px)}to{transform:translateX(460px)}}
+.w-wing{position:absolute;left:0;bottom:0;z-index:3;width:100%;height:54%;animation:wingBob 5.5s ease-in-out infinite alternate;transform-origin:80% 100%}
+.wing-body{fill:var(--wing)}
+.wing-shine{stroke:var(--wing-edge);stroke-width:2;fill:none;opacity:.55;stroke-linecap:round}
+@keyframes wingBob{from{transform:translateY(0) rotate(0)}to{transform:translateY(-3px) rotate(-.5deg)}}
+.window-glare{position:absolute;inset:0;z-index:5;pointer-events:none;background:linear-gradient(140deg,rgba(255,255,255,.36) 0%,rgba(255,255,255,.05) 30%,transparent 45%)}
+.w-hud{position:absolute;z-index:6;top:11%;left:50%;transform:translateX(-50%);padding:4px 9px;border-radius:999px;background:rgba(4,12,30,.45);color:#fff;font:600 10px var(--f-mono);letter-spacing:.1em;white-space:nowrap}
+.window-glass.is-paused::before{content:'일시정지 중';position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:rgba(4,12,30,.5);color:#fff;font:700 17px var(--f-body);letter-spacing:.04em;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+
+.view-map{display:block}
+.nd-panel{position:relative;background:#061226;border-radius:22px;border:1px solid rgba(120,200,255,.22);overflow:hidden;color:#CFE9FF;box-shadow:0 20px 40px -20px rgba(0,10,30,.8),inset 0 0 0 1px rgba(120,200,255,.06)}
+.nd-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px 6px;font:600 10.5px var(--f-mono);letter-spacing:.1em;color:#7FB6E6}
+.nd-panel svg{display:block;width:100%;height:auto;aspect-ratio:4 / 3}
+.nd-foot{display:flex;align-items:baseline;gap:8px;padding:8px 14px 12px;font-size:12px;font-weight:600;color:#9CC4EA;flex-wrap:wrap}
+.nd-foot b{font:700 19px var(--f-latin);color:#FFE08A;letter-spacing:.02em}
+.nd-foot .nd-right{margin-left:auto;font:500 11px var(--f-mono);color:#FFD166;white-space:nowrap}
+.nd-grid line{stroke:rgba(110,190,255,.12);stroke-width:1}
+.nd-land{fill:rgba(64,196,170,.13);stroke:rgba(110,225,200,.55);stroke-width:1;stroke-linejoin:round}
+.nd-route-total{fill:none;stroke:rgba(255,209,102,.55);stroke-width:2;stroke-dasharray:5 5;stroke-linecap:round}
+.nd-route-flown{fill:none;stroke:#5FE1FF;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px rgba(95,225,255,.6))}
+.nd-marker .mk-code{font-family:var(--f-latin);font-weight:700;font-size:15px;letter-spacing:.04em;fill:#EAF6FF}
+.nd-marker .mk-city{font-family:var(--f-body);font-weight:600;font-size:11px;fill:#9CC4EA}
+.nd-origin circle{fill:#5FE1FF;stroke:#0A2A4A;stroke-width:2}
+.nd-dest circle{fill:#FFD166;stroke:#3A2403;stroke-width:2}
+.nd-dest circle.ring{fill:none;stroke:rgba(255,209,102,.5);stroke-width:1.5;animation:ndRing 2s ease-out infinite}
+@keyframes ndRing{0%{transform:scale(1);opacity:.8}100%{transform:scale(2.4);opacity:0}}
+.nd-plane path{fill:#FFFFFF;filter:drop-shadow(0 0 5px rgba(255,255,255,.7))}
+.nd-north{font:600 10px var(--f-mono);fill:#7FB6E6;letter-spacing:.1em}
+.nd-panel.is-paused::after{content:'일시정지 중';position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(4,12,30,.55);color:#fff;font:700 17px var(--f-body);letter-spacing:.04em}
+
+.inflight-info{
+  display:flex;flex-direction:column;gap:8px;padding:14px 16px 12px;border-radius:24px;
+  background:var(--panel);border:1px solid var(--panel-line);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:var(--panel-shadow);
+}
+.timer-label{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ink-2)}
+.timer{font:600 clamp(54px,16vw,68px)/0.95 var(--f-latin);letter-spacing:.03em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.progress-track{position:relative;height:10px;margin:2px 0 6px;border-radius:999px;background:var(--chip);border:1px solid var(--chip-line)}
+.progress-fill{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:999px;background:var(--fill-grad);transition:width .25s linear}
+.progress-plane{
+  position:absolute;top:50%;left:2%;width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;transform:translate(-50%,-50%);
+  background:var(--sel-bg);color:var(--sel-ink);box-shadow:0 4px 10px -3px rgba(0,0,0,.45);
+  transition:left .25s linear;
+}
+.progress-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:12px;font-weight:700;color:var(--ink-2)}
+.progress-meta b{font:700 14px var(--f-mono);color:var(--ink)}
+.pause-chip{align-self:flex-start;padding:4px 10px;border-radius:999px;background:var(--sel-bg);color:var(--sel-ink);font-size:12px;font-weight:800}
+
+.flight-dock{display:grid;grid-template-columns:1.45fr 1fr;gap:10px}
+.btn-pause{
+  min-height:56px;border-radius:20px;border:0;background:var(--btn-primary-bg);color:var(--btn-primary-ink);
+  font:700 15.5px var(--f-body);display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 14px 24px -14px rgba(0,10,30,.55);transition:transform .12s ease;
+}
+.btn-end{
+  min-height:56px;border-radius:20px;border:1px solid var(--panel-line);background:var(--panel);color:var(--ink);
+  font:700 14px var(--f-body);display:flex;align-items:center;justify-content:center;gap:6px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .12s ease;
+}
+.btn-pause:active,.btn-end:active{transform:scale(.97)}
+@media (max-height:700px){
+  .window-frame{width:min(58vw,210px,36vh);padding:12px}
+  .window-glass{inset:12px}
+  .timer{font-size:48px}
+  .flush-min{display:none}
+}
+
+/* pure mode */
+.pure-layer{
+  position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:calc(18px + env(safe-area-inset-top)) 20px calc(84px + env(safe-area-inset-bottom));
+  background:var(--sky);color:#FFFFFF;overflow:hidden;touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+}
+.pure-layer::before{content:'';position:absolute;inset:0;z-index:1;background:rgba(4,12,32,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.pure-sky{position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;opacity:.85}
+.pure-window{position:relative;width:min(78vw,440px);aspect-ratio:1/1;border-radius:50%;overflow:hidden;background:var(--win-sky);box-shadow:0 0 0 14px rgba(255,255,255,.08),0 0 120px rgba(255,255,255,.08)}
+.pure-content{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px}
+.pure-label{font:700 13px var(--f-body);letter-spacing:.08em;color:#DCE8FB;text-shadow:0 1px 8px rgba(0,8,24,.6)}
+.pure-time{font:600 clamp(84px,27vw,156px)/0.92 var(--f-latin);letter-spacing:.02em;color:#FFFFFF;text-shadow:0 8px 40px rgba(0,10,30,.55);font-variant-numeric:tabular-nums}
+.pure-bar{width:min(74vw,420px);height:6px;border-radius:999px;background:rgba(255,255,255,.2);overflow:hidden}
+.pure-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#7FD0FF,#FFE08A);transition:width .25s linear}
+.pure-meta{display:flex;gap:16px;font-size:13px;font-weight:600;color:#EEF4FF;text-shadow:0 1px 8px rgba(0,8,24,.6)}
+.pure-meta b{font:700 15px var(--f-mono);color:#FFFFFF}
+.pure-hint{margin-top:4px;font-size:12px;font-weight:600;color:#D4E1F7;text-shadow:0 1px 8px rgba(0,8,24,.6)}
+.pure-exit{
+  position:absolute;z-index:3;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  min-height:46px;padding:0 22px;border-radius:999px;border:1px solid rgba(255,255,255,.28);
+  background:rgba(255,255,255,.12);color:#fff;font:700 13.5px var(--f-body);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;
+}
+.pure-exit:active{transform:translateX(-50%) scale(.96)}
+body.pure-on .tabbar{display:none}
+
+/* ---------- log screen ---------- */
+.screen-log{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.member-card{
+  position:relative;border-radius:24px;padding:18px 18px 16px;overflow:hidden;
+  box-shadow:0 18px 34px -18px rgba(0,10,30,.55),inset 0 1px 0 rgba(255,255,255,.45);
+  transition:background .4s,color .4s;
+}
+.member-card.tier-silver{background:linear-gradient(135deg,#AEB9C7 0%,#E9EEF4 42%,#C3CDD9 68%,#9AA7B8 100%);color:#14202E}
+.member-card.tier-gold{background:linear-gradient(135deg,#D9A441 0%,#FBE3A6 42%,#E6B85C 68%,#C89434 100%);color:#2E1D04}
+.member-card.tier-platinum{background:linear-gradient(135deg,#8FB2CB 0%,#E6F2FA 42%,#A9C8DC 68%,#7FA3BD 100%);color:#08202F}
+.member-card.tier-captain{background:linear-gradient(135deg,#0A163A 0%,#23407C 42%,#122656 68%,#081230 100%);color:#F7E3A6}
+.mc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mc-air{display:flex;align-items:center;gap:6px;font:700 13px var(--f-latin);letter-spacing:.14em}
+.mc-logo{display:inline-block;transform:rotate(45deg)}
+.mc-label{font:600 9.5px var(--f-mono);letter-spacing:.12em;opacity:.72;white-space:nowrap}
+.mc-mid{display:flex;justify-content:space-between;align-items:flex-end;margin-top:20px}
+.mc-tier{font:600 42px/0.9 var(--f-latin);letter-spacing:.04em}
+.mc-stripes{display:flex;flex-direction:column;gap:4px;align-items:flex-end;padding-bottom:4px}
+.mc-stripes i{display:block;width:30px;height:5px;border-radius:999px;background:currentColor;opacity:.22}
+.mc-stripes i.on{opacity:.92}
+.mc-name{margin-top:14px;font-size:16px;font-weight:800;letter-spacing:.01em}
+.mc-name small{font:600 11px var(--f-latin);letter-spacing:.12em;opacity:.7;margin-left:4px}
+.mc-bottom{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+.mc-stat span{display:block;font-size:11px;font-weight:700;opacity:.74}
+.mc-stat b{display:block;font:600 22px/1.15 var(--f-latin);letter-spacing:.02em}
+.mc-stat.right{text-align:right}
+.mc-progress{height:5px;margin-top:10px;border-radius:999px;background:rgba(0,0,0,.14);overflow:hidden}
+.tier-captain .mc-progress{background:rgba(255,255,255,.16)}
+.mc-progress-fill{height:100%;width:0%;border-radius:999px;background:currentColor;opacity:.85;transition:width .4s ease}
+
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat-card{
+  padding:12px 8px 10px;border-radius:20px;text-align:center;
+  background:var(--panel);border:1px solid var(--panel-line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--panel-shadow);
+}
+.stat-card span{display:block;font-size:11.5px;font-weight:700;color:var(--ink-2)}
+.stat-card b{font:600 26px/1.2 var(--f-latin);letter-spacing:.02em;color:var(--ink)}
+.stat-card small{margin-left:2px;font-size:11.5px;font-weight:700;color:var(--ink-2)}
+
+.log-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--panel-line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--panel-shadow);
+}
+.log-head h2{margin:0;font:600 22px/1 var(--f-latin);letter-spacing:.06em;color:var(--ink)}
+.log-head span{font-size:12.5px;font-weight:700;color:var(--ink-2)}
+
+.log-list{display:flex;flex-direction:column;gap:10px}
+.log-pass{
+  display:flex;align-items:stretch;overflow:hidden;position:relative;
+  background:var(--paper);color:var(--paper-ink);border-radius:18px;
+  box-shadow:0 12px 26px -18px rgba(0,15,35,.5);
+}
+.lp-main{flex:1;min-width:0;padding:12px 14px}
+.lp-head{display:flex;justify-content:space-between;gap:8px;font:600 10.5px var(--f-mono);color:var(--paper-ink-2);letter-spacing:.04em}
+.lp-route{display:flex;align-items:baseline;gap:7px;margin-top:5px;min-width:0}
+.lp-code{flex:none;font:600 28px/1 var(--f-latin);letter-spacing:.02em;white-space:nowrap}
+.lp-arrow{flex:none;font-size:14px;font-weight:700;color:var(--paper-accent)}
+.lp-cities{flex:1;min-width:0;font-size:12px;font-weight:700;color:var(--paper-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-meta{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:7px;font-size:12px;font-weight:600;color:var(--paper-ink-2)}
+.lp-meta span+span::before{content:'· ';opacity:.6}
+.lp-stamp{
+  flex:none;width:88px;display:flex;align-items:center;justify-content:center;
+  border-left:2px dashed var(--paper-line);background:var(--paper-2);
+}
+.lp-stamp .stamp{
+  width:62px;height:62px;border-radius:50%;border:2px solid var(--stamp);color:var(--stamp);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transform:rotate(-12deg);box-shadow:inset 0 0 0 2px rgba(44,122,88,.22);
+}
+.lp-stamp .stamp b{font:700 12px/1 var(--f-latin);letter-spacing:.05em;white-space:nowrap}
+.lp-stamp .stamp small{font:600 9.5px var(--f-mono);margin-top:2px;letter-spacing:.04em}
+
+.log-empty{
+  display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;
+  padding:30px 18px 26px;border-radius:24px;
+  background:var(--panel);border:1px solid var(--panel-line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--panel-shadow);
+}
+.le-art{font-size:44px;line-height:1}
+.le-title{margin:6px 0 0;font-family:var(--f-display);font-size:21px;font-weight:400;color:var(--ink)}
+.le-sub{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--ink-2);line-height:1.6}
+
+/* ---------- tabbar ---------- */
+.tabbar{
+  position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:40;
+  width:min(520px,100%);
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+  padding:6px 10px calc(6px + env(safe-area-inset-bottom));
+  background:var(--tabbar-bg);
+  backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  border-top:1px solid var(--hairline);border-radius:20px 20px 0 0;
+  box-shadow:0 -10px 30px -18px rgba(0,10,30,.45);
+}
+.tab-btn{
+  position:relative;min-height:50px;border:0;border-radius:14px;background:transparent;color:var(--tab-ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font:700 12px/1 var(--f-body);
+  transition:transform .12s ease,background .2s,color .2s;
+}
+.tab-btn:active{transform:scale(.96)}
+.tab-btn.is-active{background:var(--sel-bg);color:var(--sel-ink)}
+.tab-btn .live-dot{position:absolute;top:6px;right:calc(50% - 24px);width:8px;height:8px;border-radius:50%;background:#32D583;box-shadow:0 0 0 3px rgba(50,213,131,.25);display:none;animation:pulse 1.6s ease-in-out infinite}
+.tab-btn.has-live .live-dot{display:block}
+
+/* ---------- sheets ---------- */
+.sheet-backdrop{position:fixed;inset:0;z-index:60;background:rgba(3,9,24,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.sheet{
+  position:fixed;z-index:61;left:50%;bottom:0;width:min(520px,100%);
+  transform:translate(-50%,105%);
+  background:var(--sheet-bg);color:var(--ink);
+  border-radius:26px 26px 0 0;border:1px solid var(--sheet-line);border-bottom:0;
+  padding:10px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -20px 50px -20px rgba(0,0,0,.55);
+  transition:transform .26s cubic-bezier(.2,.8,.2,1);
+}
+.sheet.open{transform:translate(-50%,0)}
+.sheet-grip{width:42px;height:5px;border-radius:999px;background:var(--hairline);margin:0 auto 10px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet h3{margin:0;font-family:var(--f-display);font-weight:400;font-size:21px;color:var(--ink)}
+.sheet-close{width:44px;height:44px;border-radius:50%;border:0;background:var(--chip);color:var(--ink);display:grid;place-items:center}
+.sheet-sub{margin:4px 0 0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.snd-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.snd-row{
+  display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:18px;text-align:left;
+  border:1.5px solid var(--chip-line);background:var(--chip);color:var(--ink);
+  transition:border-color .2s,transform .12s ease;
+}
+.snd-row:active{transform:scale(.985)}
+.snd-row .snd-emoji{flex:none;width:30px;text-align:center;font-size:22px;line-height:1}
+.snd-text{flex:1;min-width:0}
+.snd-text b{display:block;font-size:14.5px}
+.snd-text small{display:block;margin-top:1px;font-size:11.5px;font-weight:600;color:var(--ink-2)}
+.switch{position:relative;flex:none;width:46px;height:28px;border-radius:999px;background:var(--chip-line);transition:background .2s}
+.switch i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s}
+.snd-row[aria-checked="true"]{border-color:var(--sel-bg)}
+.snd-row[aria-checked="true"] .switch{background:var(--sel-bg)}
+.snd-row[aria-checked="true"] .switch i{transform:translateX(18px)}
+.snd-row[disabled]{opacity:.5}
+.vol-row{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.vol-row input[type=range]{flex:1;min-width:0;height:44px;background:transparent;-webkit-appearance:none;appearance:none}
+.vol-row input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:var(--chip-line)}
+.vol-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--sel-bg);border:2px solid #FFFFFF;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+.vol-row input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:var(--chip-line)}
+.vol-row input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--sel-bg);border:2px solid #FFFFFF}
+.vol-row #volVal{width:44px;text-align:right;font-family:var(--f-mono)}
+.snd-note{margin:10px 0 0;font-size:12px;font-weight:700;color:var(--danger)}
+.sheet-msg{margin:10px 0 0;font-size:14px;font-weight:600;color:var(--ink-2);line-height:1.6}
+.sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+
+/* ---------- landing overlay ---------- */
+.landing-overlay{
+  position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;
+  padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+  background:rgba(3,10,28,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  overflow-y:auto;color:#EAF2FF;
+}
+.landing-inner{width:min(430px,100%);margin:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.landing-kicker{margin:0;font:600 11px var(--f-mono);letter-spacing:.28em;color:#9DB9E6}
+.landing-title{margin:0;font-family:var(--f-display);font-weight:400;font-size:34px;color:#FFFFFF;letter-spacing:.01em}
+.landing-sub{margin:0 0 6px;font-size:14px;font-weight:600;color:#C9D8F2;line-height:1.55}
+.landing-ticket{
+  position:relative;width:100%;padding:20px 18px 16px;border-radius:20px;overflow:hidden;text-align:left;
+  background:var(--paper);color:var(--paper-ink);box-shadow:0 24px 50px -20px rgba(0,0,0,.7);
+}
+.lt-route{display:flex;align-items:center;gap:10px;font:600 40px/1 var(--f-latin);letter-spacing:.03em;padding-right:84px}
+.lt-route .lt-line{flex:1;border-top:2px dashed var(--paper-line)}
+.lt-cities{margin-top:3px;padding-right:86px;font-size:13.5px;font-weight:700;color:var(--paper-ink-2)}
+.lt-meta{margin-top:12px;padding-top:10px;padding-right:78px;border-top:1px dashed var(--paper-line);font-size:13px;font-weight:700;color:var(--paper-ink-2)}
+.landing-stamp{
+  position:absolute;right:8px;bottom:6px;width:92px;height:92px;border-radius:50%;
+  border:3px solid #B23A48;color:#B23A48;background:rgba(255,253,246,.86);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transform:rotate(-14deg);box-shadow:inset 0 0 0 2px rgba(178,58,72,.25);opacity:.92;
+}
+.landing-stamp b{font:700 15px/1 var(--f-latin);letter-spacing:.05em;white-space:nowrap}
+.landing-stamp small{margin-top:3px;font:600 10.5px var(--f-mono)}
+.landing-stamp.stamp-in{animation:stampLand .75s cubic-bezier(.2,.7,.3,1) both}
+@keyframes stampLand{
+  0%{transform:scale(2.6) rotate(-30deg);opacity:0}
+  55%{opacity:1}
+  70%{transform:scale(.92) rotate(-14deg)}
+  85%{transform:scale(1.04) rotate(-14deg)}
+  100%{transform:scale(1) rotate(-14deg);opacity:.94}
+}
+.landing-ticket.ticket-in{animation:ticketIn .4s ease both}
+@keyframes ticketIn{from{transform:translateY(26px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.landing-tier{margin:4px 0 2px;font-size:14px;font-weight:700;color:#FFE08A}
+.landing-tier b{color:#FFE08A}
+.landing-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:6px}
+.landing-actions .btn-ghost{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.26);color:#EAF2FF}
+.landing-actions .btn-primary{background:#FFD36E;color:#2A1A05}
+
+/* ---------- toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));z-index:100;
+  transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  max-width:min(420px,calc(100% - 32px));padding:12px 18px;border-radius:16px;
+  background:var(--toast-bg);color:var(--toast-ink);font:700 13.5px var(--f-body);text-align:center;
+  box-shadow:0 16px 32px -16px rgba(0,0,0,.6);transition:opacity .22s,transform .22s;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ============================================================
+   Windows PC 위젯 (v1.0.0)
+   · body.is-desktop : Electron 창(420×720) — 상단 고정·접기·트레이 버튼
+   · body.collapsed  : 280×76 미니 바 — 남은 시간·노선·일시정지·펼치기
+============================================================ */
+html{color-scheme:only light}
+html.collapsed-root{background:transparent !important;scrollbar-gutter:auto !important;overflow:hidden}
+body.is-desktop{user-select:none}
+body.is-desktop input,body.is-desktop textarea{user-select:text}
+body.is-web .desktop-only{display:none !important}
+body.is-desktop .web-only{display:none !important}
+body.is-desktop ::-webkit-scrollbar{width:8px}
+body.is-desktop ::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(10,42,74,.22)}
+body.is-desktop ::-webkit-scrollbar-track{background:transparent}
+
+/* 상단 창 버튼 (항상 위 고정 · 접기 · 트레이로) */
+.win-actions{display:none}
+body.is-desktop .win-actions{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}
+.win-btn{width:30px;height:30px;border-radius:50%;border:1px solid var(--chip-line);background:var(--chip);color:var(--ink);display:grid;place-items:center;font-size:13px;line-height:1;padding:0;transition:transform .12s,background .2s,color .2s}
+.win-btn:hover{background:var(--panel)}
+.win-btn:active{transform:scale(.92)}
+.win-btn.is-on{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+body.is-desktop .topbar{gap:6px}
+body.is-desktop .app{padding:0 12px}
+body.is-desktop .topbar{margin:0 -12px;padding-left:12px;padding-right:12px}
+body.is-desktop .th-btn{width:34px;height:34px}
+body.is-desktop .brand-text h1{font-size:17px}
+body.is-desktop .brand-mark{width:22px;height:22px}
+@media (max-width:439px){ body.is-desktop .brand-text p{display:none} }
+
+/* 비행 화면에도 접기 버튼 */
+body.is-desktop .flight-top{gap:6px}
+body.is-desktop .ft-actions{gap:6px}
+body.is-desktop .ft-actions .icon-btn{width:40px;height:40px}
+body.is-desktop .ft-actions .win-btn{width:34px;height:34px;font-size:14px}
+body.is-desktop .route-pill{max-width:calc(100% - 118px);padding:0 11px;gap:5px}
+
+/* ---------- 접힌 미니 바 (280×76) ---------- */
+.mini-bar{display:none}
+body.is-desktop.collapsed{background:transparent;overflow:hidden;min-height:0;padding:0}
+body.is-desktop.collapsed .app,
+body.is-desktop.collapsed .sky-deco,
+body.is-desktop.collapsed .sheet-backdrop,
+body.is-desktop.collapsed .sheet,
+body.is-desktop.collapsed .landing-overlay,
+body.is-desktop.collapsed .toast{display:none !important}
+body.is-desktop.collapsed .mini-bar{
+  display:flex;align-items:center;gap:5px;
+  position:absolute;left:6px;top:6px;right:6px;bottom:6px;
+  padding:8px 8px 8px 6px;border-radius:20px;
+  background:var(--topbar-bg);color:var(--ink);
+  border:1.5px solid var(--panel-line);
+  box-shadow:0 10px 24px -12px rgba(0,10,30,.55), 0 0 0 1px rgba(10,42,74,.06);
+  backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);
+  overflow:hidden;
+}
+.mb-grip{flex:none;width:10px;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:move}
+.mb-grip span{width:4px;height:4px;border-radius:50%;background:var(--ink);opacity:.32}
+.mb-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;cursor:pointer}
+.mb-route{display:flex;align-items:center;gap:3px;font-size:11.5px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-route .mb-ico{color:var(--accent);flex:none;font-size:11px}
+.mb-status{font-size:9.5px;font-weight:600;line-height:1.2;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-time{flex:none;font:700 23px/1 var(--f-latin);letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--ink);min-width:52px;text-align:center}
+.mb-btn{flex:none;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--chip-line);background:var(--chip);color:var(--ink);display:grid;place-items:center;padding:0;transition:transform .12s,background .2s}
+.mb-btn:active{transform:scale(.92)}
+.mb-btn svg{display:block}
+.mb-btn .ico-play{display:none}
+.mini-bar.is-paused #mbPause{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+.mini-bar.is-paused .ico-pause{display:none}
+.mini-bar.is-paused .ico-play{display:block}
+.mb-expand{background:var(--sel-bg);color:var(--sel-ink);border-color:transparent}
+.mb-prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(10,42,74,.08)}
+.mb-prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#5FA8FF,#FFD36E);transition:width .25s linear}
+</style>
+</head>
+<body>
+<!-- 접힌 미니 바 (PC 위젯 전용 · 280×76) : 남은 시간·노선·일시정지·펼치기만 -->
+<div id="miniBar" class="mini-bar desktop-only" aria-label="포커스 플라이트 미니 바">
+  <div class="mb-grip" title="끌어서 옮기기" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="mb-info" id="mbInfo" title="펼치기">
+    <div class="mb-route"><span class="mb-ico" aria-hidden="true">✈</span><b id="mbRoute">포커스 플라이트</b></div>
+    <div class="mb-status" id="mbStatus">탑승 준비 중</div>
+  </div>
+  <div class="mb-time" id="mbTime">--:--</div>
+  <button type="button" class="mb-btn" id="mbPause" aria-label="일시정지">
+    <svg class="ico-pause" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.3"/><rect x="14" y="5" width="4" height="14" rx="1.3"/></svg>
+    <svg class="ico-play" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z"/></svg>
+  </button>
+  <button type="button" class="mb-btn mb-expand" id="mbExpand" aria-label="펼치기">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>
+  </button>
+  <div class="mb-prog" aria-hidden="true"><div class="mb-prog-fill" id="mbProgFill"></div></div>
+</div>
+
+<div class="sky-deco" aria-hidden="true">
+  <i class="dc dc1"></i><i class="dc dc2"></i><i class="dc dc3"></i>
+  <div class="deco-stars" id="decoStars"></div>
+</div>
+
+<div class="app">
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+      </span>
+      <div class="brand-text">
+        <h1>포커스 플라이트</h1>
+        <p>FOCUS AIR</p>
+      </div>
+    </div>
+    <div class="theme-switch" role="group" aria-label="하늘 테마 선택">
+      <button type="button" class="th-btn" data-theme-btn="day" aria-label="맑은 낮 하늘" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+      </button>
+      <button type="button" class="th-btn" data-theme-btn="sunset" aria-label="노을 하늘" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 16a6 6 0 0 1 12 0"/><path d="M3 16h18"/><path d="M12 4v3M5.6 7.6l2 2M18.4 7.6l-2 2"/><path d="M5 20h14"/></svg>
+      </button>
+      <button type="button" class="th-btn" data-theme-btn="night" aria-label="별빛 밤 하늘" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z"/></svg>
+      </button>
+    </div>
+    <div class="win-actions desktop-only">
+      <button type="button" class="win-btn" id="btnPin" aria-label="항상 위에 고정" title="항상 위에 고정">📌</button>
+      <button type="button" class="win-btn" id="btnCollapse" aria-label="작게 접기" title="작게 접기">➖</button>
+      <button type="button" class="win-btn" id="btnHide" aria-label="트레이로 숨기기" title="트레이로 숨기기">✕</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ===================== BOARDING ===================== -->
+    <section class="screen" id="screen-boarding" aria-label="탑승 준비">
+      <div class="active-banner" id="activeBanner" hidden>
+        <span class="ab-dot" aria-hidden="true"></span>
+        <div class="ab-text">
+          <b id="activeBannerTitle">지금 비행 중이에요</b>
+          <small id="activeBannerSub"></small>
+        </div>
+        <button type="button" class="ab-btn" id="activeBannerGo">비행 화면으로 →</button>
+      </div>
+
+      <div class="board-grid">
+        <div class="col">
+          <div class="panel">
+            <div class="sec-head">
+              <h2 class="sec-title">어디서 출발할까요?</h2>
+              <p class="sec-sub">홈 공항은 다음에도 기억해 둘게요.</p>
+            </div>
+            <div class="origin-row" id="originRow" role="radiogroup" aria-label="출발 공항"></div>
+          </div>
+
+          <div class="panel">
+            <div class="sec-head row">
+              <div>
+                <h2 class="sec-title">어디로 떠날까요?</h2>
+                <p class="sec-sub" id="destSub">가까운 순서로 보여드려요.</p>
+              </div>
+              <button type="button" class="btn-random" id="btnRandom">🎲 랜덤 노선</button>
+            </div>
+            <div class="dest-grid" id="destGrid" role="radiogroup" aria-label="도착 공항"></div>
+            <button type="button" class="dest-more" id="destMore" aria-expanded="false" hidden></button>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="panel">
+            <div class="sec-head">
+              <h2 class="sec-title">집중 시간</h2>
+              <p class="sec-sub">타이머가 끝나면 그때 착륙 스탬프가 찍혀요.</p>
+            </div>
+            <div class="dur-row" id="durRow" role="radiogroup" aria-label="집중 시간"></div>
+            <div class="dur-custom">
+              <label for="customDur">직접 입력</label>
+              <div class="dur-input-wrap">
+                <input id="customDur" type="number" inputmode="numeric" min="5" max="180" step="1" placeholder="5~180" aria-describedby="durError">
+                <span>분</span>
+              </div>
+            </div>
+            <p class="dur-error" id="durError" hidden>5분에서 180분 사이로 입력해 주세요.</p>
+            <p class="routine-hint" id="routineHint">⭐ 3단계 루틴 · 10분 이해 → 20분 메모 → 10분 백지 인출</p>
+          </div>
+
+          <div class="panel">
+            <div class="sec-head">
+              <h2 class="sec-title">좌석 · 집중 목적</h2>
+              <p class="sec-sub">오늘의 좌석 이름을 골라 주세요.</p>
+            </div>
+            <div class="seat-row" id="seatRow" role="radiogroup" aria-label="집중 목적"></div>
+            <form class="seat-form" id="seatForm" hidden>
+              <label class="sr-only" for="seatInput">새 좌석 이름</label>
+              <input id="seatInput" type="text" maxlength="14" placeholder="예: 토익 RC, 상담학개론" autocomplete="off">
+              <button type="submit" class="seat-form-add">추가</button>
+              <button type="button" class="seat-form-cancel" id="seatFormCancel">취소</button>
+            </form>
+          </div>
+
+          <div class="pass-holder" id="passHolder">
+            <div class="pass-paper" id="passPaper"></div>
+            <p class="pass-note">탑승권을 찢고 이륙하면 타이머가 바로 시작돼요.</p>
+          </div>
+
+          <button type="button" class="btn-takeoff" id="btnTakeoff">
+            <span>탑승권 찢고 이륙하기</span><span aria-hidden="true">✈️</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== FLIGHT ===================== -->
+    <section class="screen screen-flight" id="screen-flight" aria-label="비행 중" hidden>
+      <div class="flight-idle" id="flightIdle">
+        <div class="idle-window" aria-hidden="true">
+          <div class="idle-sky">
+            <i class="idle-cloud i1"></i><i class="idle-cloud i2"></i><i class="idle-cloud i3"></i>
+          </div>
+        </div>
+        <h2>아직 이륙 전이에요</h2>
+        <p>탑승 탭에서 노선과 시간을 고르면<br>여기서 한 편의 비행이 시작돼요.</p>
+        <button type="button" class="btn-primary" id="idleGo">✈️ 탑승권 예약하러 가기</button>
+      </div>
+
+      <div class="flight-shell" id="flightShell" hidden>
+        <div class="flight-top" id="flightTop">
+          <div class="route-pill">
+            <span aria-hidden="true">✈</span><b class="rp-no" id="ftFlightNo">FF 000</b><span class="rp-sep rp-no">·</span><span id="ftRoute">TAE → PUS</span>
+          </div>
+          <div class="ft-actions">
+            <button type="button" class="icon-btn is-muted" id="btnSound" aria-label="기내 사운드 설정">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l4-3.2v11.4l-4-3.2H4z"/><path d="M15 9a4.2 4.2 0 0 1 0 6"/><path d="M17.6 6.6a7.8 7.8 0 0 1 0 10.8"/><path class="slash" d="M4 4l16 16"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnPure" aria-label="퓨어 모드로 전환">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+            </button>
+            <button type="button" class="win-btn desktop-only" id="btnCollapseFlight" aria-label="작게 접기" title="작게 접기">➖</button>
+          </div>
+        </div>
+
+        <div class="view-toggle" id="viewToggle" role="tablist" aria-label="비행 화면 전환">
+          <button type="button" role="tab" data-view="window" aria-selected="true">🪟 창문 뷰</button>
+          <button type="button" role="tab" data-view="map" aria-selected="false">🧭 항로 지도</button>
+        </div>
+
+        <div class="view view-window" id="viewWindow">
+          <div class="window-frame">
+            <div class="window-glass" id="windowGlass">
+              <div class="w-stars" id="wStars" aria-hidden="true"></div>
+              <div class="w-sun" aria-hidden="true"></div>
+              <div class="w-clouds" aria-hidden="true">
+                <i class="w-cloud c3"></i><i class="w-cloud c1"></i><i class="w-cloud c5"></i><i class="w-cloud c2"></i><i class="w-cloud c4"></i>
+              </div>
+              <svg class="w-wing" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true">
+                <path class="wing-body" d="M300 118 L62 98 Q44 96 37 79 L28 62 L47 75 Q53 93 76 100 L300 200 Z"/>
+                <path class="wing-shine" d="M300 132 L96 104"/>
+              </svg>
+              <div class="window-glare" aria-hidden="true"></div>
+              <span class="w-hud">FL 350 · 890 km/h</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="view view-map" id="viewMap" hidden>
+          <div class="nd-panel" id="ndPanel">
+            <div class="nd-head"><span>ND · 항로 모니터</span><span>GS 890 km/h</span></div>
+            <svg id="ndSvg" viewBox="0 0 400 300" role="img" aria-label="출발지에서 도착지까지의 항로 지도"></svg>
+            <div class="nd-foot">
+              <span>남은 거리</span><b id="ndRemain">0 km</b>
+              <span class="nd-right" id="ndRight">남은 시간 00:00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="inflight-info" id="inflightInfo">
+          <div class="timer-label">남은 비행 시간</div>
+          <div class="timer" id="flightTimer">40:00</div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill"></div>
+            <div class="progress-plane" id="progressPlane">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" transform="rotate(90 12 12)" d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+            </div>
+          </div>
+          <div class="progress-meta">
+            <span>진행률 <b id="flightPct">0%</b></span>
+            <span>도착 예정 <b id="flightEta">--:--</b></span>
+            <span class="flush-min">남은 거리 <b id="flightKm">0 km</b></span>
+          </div>
+          <div class="pause-chip" id="pauseChip" hidden>⏸ 일시정지 중</div>
+        </div>
+
+        <div class="flight-dock" id="flightDock">
+          <button type="button" class="btn-pause" id="btnPause"><span class="bp-ico" aria-hidden="true"></span><span class="bp-txt">일시정지</span></button>
+          <button type="button" class="btn-end" id="btnEnd">조기 착륙</button>
+        </div>
+      </div>
+
+      <div class="pure-layer" id="pureLayer" hidden>
+        <div class="pure-sky" aria-hidden="true">
+          <div class="pure-window">
+            <i class="w-cloud c3"></i><i class="w-cloud c1"></i><i class="w-cloud c4"></i>
+            <div class="window-glare"></div>
+          </div>
+        </div>
+        <div class="pure-content">
+          <div class="pure-label">남은 비행 시간 · <span id="pureRoute">TAE → PUS</span></div>
+          <div class="pure-time" id="pureTimer">40:00</div>
+          <div class="pure-bar"><div class="pure-fill" id="pureFill"></div></div>
+          <div class="pure-meta"><span><b id="purePct">0%</b> 비행</span><span id="pureEta">도착 예정 --:--</span></div>
+          <div class="pure-hint">화면을 두 번 탭하면 돌아가요</div>
+        </div>
+        <button type="button" class="pure-exit" id="pureExit">← 일반 화면으로</button>
+      </div>
+    </section>
+
+    <!-- ===================== LOG ===================== -->
+    <section class="screen screen-log" id="screen-log" aria-label="비행 기록" hidden>
+      <div class="member-card tier-silver" id="memberCard">
+        <div class="mc-top">
+          <span class="mc-air"><span class="mc-logo" aria-hidden="true">✈</span> FOCUS AIR</span>
+          <span class="mc-label">MILEAGE MEMBERSHIP</span>
+        </div>
+        <div class="mc-mid">
+          <div class="mc-tier" id="mcTier">SILVER</div>
+          <div class="mc-stripes" id="mcStripes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="mc-name">김지민 <small>JIMIN KIM</small></div>
+        <div class="mc-bottom">
+          <div class="mc-stat"><span>총 마일리지</span><b id="mcKm">0 km</b></div>
+          <div class="mc-stat right"><span id="mcNextLabel">다음 등급 GOLD까지</span><b id="mcNext">300 km</b></div>
+        </div>
+        <div class="mc-progress"><div class="mc-progress-fill" id="mcProgress"></div></div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-card"><span>완료한 비행</span><b id="stFlights">0</b><small>편</small></div>
+        <div class="stat-card"><span>총 집중 시간</span><b id="stMin">0</b><small>분</small></div>
+        <div class="stat-card"><span>총 비행 거리</span><b id="stKm">0</b><small>km</small></div>
+      </div>
+
+      <div class="log-head">
+        <h2>Flight Log</h2>
+        <span id="logCount">0편의 비행</span>
+      </div>
+      <div class="log-list" id="logList"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" role="tablist" aria-label="화면 이동">
+    <button type="button" class="tab-btn" role="tab" data-tab="boarding" aria-selected="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" transform="rotate(45 12 12)" d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+      <span>탑승</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" data-tab="flight" aria-selected="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="19" rx="6.2"/><rect x="7.8" y="5" width="8.4" height="14" rx="4.1"/></svg>
+      <span>비행</span>
+      <i class="live-dot" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="tab-btn" role="tab" data-tab="log" aria-selected="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="10" r="6.2"/><path d="M8.8 10l2.2 2.2 4.2-4.2"/><path d="M5 19.5h14"/></svg>
+      <span>기록</span>
+    </button>
+  </nav>
+</div>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+<!-- sound sheet -->
+<div class="sheet" id="soundSheet" role="dialog" aria-modal="true" aria-labelledby="soundTitle" hidden>
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h3 id="soundTitle">기내 사운드</h3>
+    <button type="button" class="sheet-close" id="soundClose" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <p class="sheet-sub">직접 합성한 소리라 인터넷 없이도 들려요. 비행 중에만 재생돼요.</p>
+  <div class="snd-list">
+    <button type="button" class="snd-row" data-snd="engine" role="switch" aria-checked="false">
+      <span class="snd-emoji" aria-hidden="true">✈️</span>
+      <span class="snd-text"><b>기내 엔진음</b><small>낮게 깔리는 비행기 기내 소리</small></span>
+      <span class="switch" aria-hidden="true"><i></i></span>
+    </button>
+    <button type="button" class="snd-row" data-snd="rain" role="switch" aria-checked="false">
+      <span class="snd-emoji" aria-hidden="true">🌧️</span>
+      <span class="snd-text"><b>빗소리</b><small>창가에 내리는 잔잔한 비</small></span>
+      <span class="switch" aria-hidden="true"><i></i></span>
+    </button>
+    <button type="button" class="snd-row" data-snd="wind" role="switch" aria-checked="false">
+      <span class="snd-emoji" aria-hidden="true">🍃</span>
+      <span class="snd-text"><b>부드러운 바람</b><small>고도 위를 스치는 느린 바람</small></span>
+      <span class="switch" aria-hidden="true"><i></i></span>
+    </button>
+  </div>
+  <div class="vol-row">
+    <label for="volRange">볼륨</label>
+    <input id="volRange" type="range" min="0" max="100" step="1" value="70">
+    <span id="volVal">70%</span>
+  </div>
+  <p class="snd-note" id="sndNote" hidden>이 화면에서는 소리를 낼 수 없어요. (Web Audio를 지원하지 않는 기기)</p>
+</div>
+
+<!-- early landing sheet -->
+<div class="sheet" id="endSheet" role="dialog" aria-modal="true" aria-labelledby="endTitle" hidden>
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h3 id="endTitle">조기 착륙할까요?</h3>
+    <button type="button" class="sheet-close" id="endClose" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <p class="sheet-msg" id="endMsg"></p>
+  <div class="sheet-actions">
+    <button type="button" class="btn-ghost" id="endCancel">계속 비행하기</button>
+    <button type="button" class="btn-danger" id="endConfirm">조기 착륙</button>
+  </div>
+</div>
+
+<!-- landing overlay -->
+<div class="landing-overlay" id="landingOverlay" hidden>
+  <div class="landing-inner">
+    <p class="landing-kicker">TOUCHDOWN</p>
+    <h2 class="landing-title">착륙 완료! ✈️</h2>
+    <p class="landing-sub" id="landingSub">수고했어요, 지민 님. 오늘의 집중 한 편을 무사히 마쳤어요.</p>
+    <div class="landing-ticket" id="landingTicket">
+      <div class="lt-route"><span id="ltOrigin">TAE</span><span class="lt-line" aria-hidden="true"></span><span id="ltDest">PUS</span></div>
+      <div class="lt-cities" id="ltCities">대구 → 부산</div>
+      <div class="lt-meta" id="ltMeta"></div>
+      <div class="landing-stamp" id="landingStamp" aria-hidden="true"><b>LANDED</b><small id="ltDate">12.19</small></div>
+    </div>
+    <p class="landing-tier" id="landingTier"></p>
+    <div class="landing-actions">
+      <button type="button" class="btn-ghost" id="landingLog">비행 기록 보기</button>
+      <button type="button" class="btn-primary" id="landingAgain">또 이륙하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   helpers
+============================================================ */
+function $(sel, root){ return (root || document).querySelector(sel); }
+function $$(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+  });
+}
+function toast(msg){
+  var t = $('#toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ t.classList.remove('show'); }, 2800);
+}
+function vibrate(ms){ try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch(e){} }
+
+/* ============================================================
+   storage (localStorage per key / sessionStorage device-only)
+============================================================ */
+/* PC 위젯(Electron) 브리지 — 없으면 일반 브라우저(웹·PWA)로 동작한다 */
+var desktopApi = (window.focusflight && window.focusflight.isDesktop) ? window.focusflight : null;
+var desktopData = {};
+var desktopSaveTimer = null;
+if (desktopApi && desktopApi.loadData){
+  try { desktopData = JSON.parse(desktopApi.loadData() || '{}') || {}; } catch(e){ desktopData = {}; }
+  /* 맨 위 테마 스크립트와 브라우저 저장소에도 같은 값을 맞춰 둔다 */
+  Object.keys(desktopData).forEach(function(k){ try { window.localStorage.setItem(k, String(desktopData[k])); } catch(e){} });
+}
+function flushDesktopData(){
+  if (!desktopApi || !desktopApi.saveData) return;
+  if (desktopSaveTimer){ clearTimeout(desktopSaveTimer); desktopSaveTimer = null; }
+  try { desktopApi.saveData(JSON.stringify(desktopData)); } catch(e){}
+}
+function queueDesktopSave(){
+  if (!desktopApi) return;
+  if (desktopSaveTimer) clearTimeout(desktopSaveTimer);
+  desktopSaveTimer = setTimeout(flushDesktopData, 120);
+}
+var store = {
+  get: function(k){
+    if (desktopApi) return Object.prototype.hasOwnProperty.call(desktopData, k) ? String(desktopData[k]) : null;
+    try { return window.localStorage.getItem(k); } catch(e){ return null; }
+  },
+  set: function(k, v){
+    var sv = String(v);
+    if (desktopApi){
+      desktopData[k] = sv; queueDesktopSave();
+      try { window.localStorage.setItem(k, sv); } catch(e){}
+      return true;
+    }
+    try { window.localStorage.setItem(k, sv); return true; } catch(e){ return false; }
+  },
+  del: function(k){
+    if (desktopApi){
+      delete desktopData[k]; queueDesktopSave();
+      try { window.localStorage.removeItem(k); } catch(e){}
+      return;
+    }
+    try { window.localStorage.removeItem(k); } catch(e){}
+  },
+  keys: function(){
+    if (desktopApi) return Object.keys(desktopData);
+    var a = []; try { for (var i = 0; i < window.localStorage.length; i++) a.push(window.localStorage.key(i)); } catch(e){} return a;
+  }
+};
+window.addEventListener('beforeunload', flushDesktopData);
+var sstore = {
+  get: function(k){ try { return window.sessionStorage.getItem(k); } catch(e){ return null; } },
+  set: function(k, v){ try { window.sessionStorage.setItem(k, String(v)); } catch(e){} }
+};
+
+/* ============================================================
+   data
+============================================================ */
+var HOME_CODES = ['TAE','PUS','ICN','GMP','CJU'];
+var AIRPORTS = {
+  TAE: { code:'TAE', city:'대구',   flag:'🇰🇷', lat:35.8941, lon:128.6589, home:true },
+  PUS: { code:'PUS', city:'부산',   flag:'🇰🇷', lat:35.1795, lon:128.9382, home:true },
+  ICN: { code:'ICN', city:'인천',   flag:'🇰🇷', lat:37.4602, lon:126.4407, home:true },
+  GMP: { code:'GMP', city:'김포',   flag:'🇰🇷', lat:37.5583, lon:126.7906, home:true },
+  CJU: { code:'CJU', city:'제주',   flag:'🇰🇷', lat:33.5104, lon:126.4911, home:true },
+  FUK: { code:'FUK', city:'후쿠오카', flag:'🇯🇵', lat:33.5859, lon:130.4507 },
+  KIX: { code:'KIX', city:'오사카', flag:'🇯🇵', lat:34.4347, lon:135.2441 },
+  TYO: { code:'TYO', city:'도쿄',   flag:'🇯🇵', lat:35.6762, lon:139.6503 },
+  TPE: { code:'TPE', city:'타이베이', flag:'🇹🇼', lat:25.0777, lon:121.2328 },
+  HKG: { code:'HKG', city:'홍콩',   flag:'🇭🇰', lat:22.3080, lon:113.9185 },
+  PEK: { code:'PEK', city:'베이징', flag:'🇨🇳', lat:40.0799, lon:116.6031 },
+  PVG: { code:'PVG', city:'상하이', flag:'🇨🇳', lat:31.1443, lon:121.8083 },
+  BKK: { code:'BKK', city:'방콕',   flag:'🇹🇭', lat:13.6900, lon:100.7501 },
+  DAD: { code:'DAD', city:'다낭',   flag:'🇻🇳', lat:16.0439, lon:108.1994 },
+  SGN: { code:'SGN', city:'호치민', flag:'🇻🇳', lat:10.8188, lon:106.6520 },
+  SIN: { code:'SIN', city:'싱가포르', flag:'🇸🇬', lat:1.3644,  lon:103.9915 },
+  DPS: { code:'DPS', city:'발리',   flag:'🇮🇩', lat:-8.7482, lon:115.1672 },
+  GUM: { code:'GUM', city:'괌',     flag:'🇬🇺', lat:13.4834, lon:144.7960 },
+  SPN: { code:'SPN', city:'사이판', flag:'🇲🇵', lat:15.1190, lon:145.7294 },
+  SYD: { code:'SYD', city:'시드니', flag:'🇦🇺', lat:-33.9399, lon:151.1753 },
+  DXB: { code:'DXB', city:'두바이', flag:'🇦🇪', lat:25.2532, lon:55.3657 },
+  LHR: { code:'LHR', city:'런던',   flag:'🇬🇧', lat:51.4700, lon:-0.4543 },
+  CDG: { code:'CDG', city:'파리',   flag:'🇫🇷', lat:49.0097, lon:2.5479 },
+  FRA: { code:'FRA', city:'프랑크푸르트', flag:'🇩🇪', lat:50.0379, lon:8.5622 },
+  LAX: { code:'LAX', city:'로스앤젤레스', flag:'🇺🇸', lat:33.9416, lon:-118.4085 },
+  JFK: { code:'JFK', city:'뉴욕',   flag:'🇺🇸', lat:40.6413, lon:-73.7781 },
+  HNL: { code:'HNL', city:'호놀룰루', flag:'🇺🇸', lat:21.3187, lon:-157.9225 },
+  YVR: { code:'YVR', city:'밴쿠버', flag:'🇨🇦', lat:49.1967, lon:-123.1815 }
+};
+var BASE_SEATS = [
+  { id:'khistory', emoji:'🇰🇷', label:'한국사' },
+  { id:'major',    emoji:'📚', label:'자격증·전공' },
+  { id:'work',     emoji:'💻', label:'작업·개발' },
+  { id:'writing',  emoji:'✍️', label:'글쓰기' },
+  { id:'reading',  emoji:'📖', label:'독서' }
+];
+var PRESETS = [
+  { min:25 },
+  { min:40, badge:'⭐ 3단계' },
+  { min:50 },
+  { min:90 }
+];
+var TIERS = [
+  { name:'SILVER',   min:0,    next:300,  stripes:1 },
+  { name:'GOLD',     min:300,  next:1000, stripes:2 },
+  { name:'PLATINUM', min:1000, next:3000, stripes:3 },
+  { name:'CAPTAIN',  min:3000, next:null, stripes:4 }
+];
+var THEME_COLORS = { day:'#5AA7EC', sunset:'#221548', night:'#030918' };
+
+/* simplified coastlines (lon, lat) for the cockpit route display */
+var LAND = [
+  [[-168,66],[-160,71],[-140,70],[-125,70],[-110,68],[-95,68],[-80,70],[-66,60],[-56,50],[-66,45],[-71,42],[-75,35],[-81,25],[-83,30],[-90,29],[-97,26],[-97,20],[-90,20],[-87,15],[-83,10],[-78,8],[-85,12],[-95,16],[-105,20],[-110,25],[-117,32],[-124,40],[-124,48],[-135,57],[-150,60],[-165,60]],
+  [[-45,60],[-20,70],[-25,80],[-45,83],[-60,80],[-55,70]],
+  [[-78,8],[-72,11],[-62,10],[-52,5],[-50,0],[-35,-6],[-38,-13],[-40,-22],[-48,-25],[-58,-35],[-62,-40],[-65,-45],[-68,-52],[-72,-54],[-75,-45],[-73,-35],[-71,-25],[-70,-18],[-77,-12],[-81,-5],[-79,2]],
+  [[-10,36],[-9,43],[-2,48],[2,51],[8,54],[10,58],[5,60],[12,68],[25,71],[40,68],[60,68],[60,55],[50,50],[40,48],[30,45],[28,41],[20,40],[16,42],[12,45],[5,43],[0,40],[-5,36]],
+  [[-5,50],[-2,53],[-3,58],[-6,57],[-6,53]],
+  [[-17,15],[-16,22],[-12,28],[-6,36],[10,37],[20,32],[32,31],[35,28],[43,12],[51,12],[42,-1],[40,-15],[35,-25],[20,-35],[18,-34],[12,-18],[9,-1],[5,5],[-8,5]],
+  [[44,-13],[50,-16],[48,-25],[44,-24]],
+  [[60,68],[100,75],[140,72],[160,70],[170,65],[160,58],[155,52],[140,48],[135,42],[130,35],[122,30],[120,25],[110,20],[105,10],[100,3],[98,10],[92,22],[88,22],[80,15],[77,8],[72,20],[60,25],[50,15],[43,12],[35,28],[32,31],[30,40],[40,48],[60,55]],
+  [[131,34],[135,34],[137,35],[141,37],[142,41],[140,41],[137,37],[133,35]],
+  [[140,42],[145,43],[145,45],[141,45]],
+  [[130,31],[132,33],[131,34],[129,33]],
+  [[126.15,37.7],[126.6,37.45],[127.1,37.7],[127.7,38.0],[128.2,38.4],[128.4,38.6],[129.0,37.75],[129.35,36.8],[129.5,35.95],[129.35,35.5],[129.15,35.1],[128.5,34.85],[127.75,34.75],[127.2,34.55],[126.4,34.4],[126.35,35.0],[126.6,35.6],[126.45,36.3],[126.65,36.8],[126.7,37.4]],
+  [[126.15,33.25],[126.55,33.4],[126.95,33.45],[126.85,33.25],[126.45,33.15]],
+  [[121.2,25.2],[122.0,24.8],[121.5,22.6],[120.8,22.0],[120.2,23.0],[120.9,24.5]],
+  [[120.5,18.5],[122.5,18.3],[124.0,13.5],[126.0,10.0],[125.5,6.5],[122.0,6.8],[120.0,12.0],[119.8,15.5]],
+  [[95.5,5.5],[105.5,-4.5],[105.8,-7.0],[102.0,-5.0],[97.0,2.0]],
+  [[105.5,-6.0],[114.5,-7.5],[114.5,-8.8],[106.0,-7.4]],
+  [[109.5,1.5],[117.0,4.0],[119.0,-1.5],[116.0,-4.0],[110.0,-3.0]],
+  [[120.0,1.0],[125.0,1.5],[123.0,-5.0],[120.5,-5.5],[119.5,-2.0]],
+  [[131,-1],[141,-3],[150.5,-10.5],[146,-8.5],[138,-8.5],[132,-5.0]],
+  [[114,-22],[122,-18],[130,-12],[137,-12],[142,-11],[146,-18],[153,-25],[150,-37],[140,-38],[130,-32],[115,-34]],
+  [[172,-34],[178,-38],[175,-42],[168,-46],[166,-45],[172,-41]],
+  [[79.8,9.7],[81.8,7.5],[80.5,6.0],[79.7,7.5]],
+  [[-24,65],[-14,66],[-15,64],[-22,63.5]]
+];
+
+/* ============================================================
+   state
+============================================================ */
+var state = {
+  origin:'TAE', dest:'PUS', duration:40, durSource:'preset', seatId:'khistory',
+  customSeats: [], theme:'day', view:'window',
+  sound:{ engine:false, rain:false, wind:false }, volume:70
+};
+var flight = null;      // active flight (persisted in ff.active)
+var mapCtx = null;      // route geometry for ND display
+var mapRendered = false;
+var destExpanded = false;
+var currentTab = 'boarding';
+var pureOn = false;
+
+/* ============================================================
+   geo helpers
+============================================================ */
+var DEG = Math.PI / 180;
+function toRad(d){ return d * DEG; }
+function distKm(a, b){
+  var R = 6371;
+  var dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+  var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function normDelta(a, b){
+  var d = (b - a) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
+function gcPoint(lat1, lon1, lat2, lon2, f){
+  var p1 = toRad(lat1), l1 = toRad(lon1), p2 = toRad(lat2), l2 = toRad(lon2);
+  var x1 = Math.cos(p1) * Math.cos(l1), y1 = Math.cos(p1) * Math.sin(l1), z1 = Math.sin(p1);
+  var x2 = Math.cos(p2) * Math.cos(l2), y2 = Math.cos(p2) * Math.sin(l2), z2 = Math.sin(p2);
+  var dot = Math.max(-1, Math.min(1, x1 * x2 + y1 * y2 + z1 * z2));
+  var w = Math.acos(dot), A, B;
+  if (w < 1e-9){ A = 1 - f; B = f; } else { A = Math.sin((1 - f) * w) / Math.sin(w); B = Math.sin(f * w) / Math.sin(w); }
+  var x = A * x1 + B * x2, y = A * y1 + B * y2, z = A * z1 + B * z2;
+  var lat = Math.atan2(z, Math.sqrt(x * x + y * y)) / DEG;
+  var lon = Math.atan2(y, x) / DEG;
+  var cont = lon1 + f * (lon2 - lon1);
+  while (lon - cont > 180) lon -= 360;
+  while (cont - lon > 180) lon += 360;
+  return { lat: lat, lon: lon };
+}
+
+/* ============================================================
+   state init / persistence
+============================================================ */
+function initState(){
+  var savedTheme = store.get('ff.theme');
+  if (savedTheme === 'day' || savedTheme === 'sunset' || savedTheme === 'night') state.theme = savedTheme;
+  else {
+    var h = new Date().getHours();
+    state.theme = (h >= 6 && h < 17) ? 'day' : ((h >= 17 && h < 19) ? 'sunset' : 'night');
+  }
+  var home = store.get('ff.homeAirport');
+  if (home && AIRPORTS[home] && AIRPORTS[home].home) state.origin = home;
+  var dest = store.get('ff.dest');
+  if (dest && AIRPORTS[dest] && dest !== state.origin) state.dest = dest;
+  if (state.dest === state.origin) state.dest = nearestOther(state.origin);
+
+  try {
+    var cs = JSON.parse(store.get('ff.customSeats') || '[]');
+    if (Array.isArray(cs)) state.customSeats = cs.filter(function(x){ return x && x.id && x.label; });
+  } catch(e){ state.customSeats = []; }
+
+  var dur = parseInt(store.get('ff.duration'), 10);
+  if (dur >= 5 && dur <= 180) state.duration = dur;
+  state.durSource = PRESETS.some(function(p){ return p.min === state.duration; }) ? 'preset' : 'custom';
+
+  var seat = store.get('ff.seat');
+  state.seatId = (seat && seatExists(seat)) ? seat : BASE_SEATS[0].id;
+
+  var view = store.get('ff.view');
+  if (view === 'window' || view === 'map') state.view = view;
+
+  var vol = parseInt(store.get('ff.volume'), 10);
+  if (vol >= 0 && vol <= 100) state.volume = vol;
+
+  ['engine','rain','wind'].forEach(function(n){ state.sound[n] = store.get('ff.snd.' + n) === '1'; });
+}
+
+function nearestOther(code){
+  var o = AIRPORTS[code], best = null, bd = Infinity;
+  Object.keys(AIRPORTS).forEach(function(k){
+    if (k === code) return;
+    var d = distKm(o, AIRPORTS[k]);
+    if (d < bd){ bd = d; best = k; }
+  });
+  return best;
+}
+function allSeats(){ return BASE_SEATS.concat(state.customSeats); }
+function seatExists(id){ return allSeats().some(function(s){ return s.id === id; }); }
+function seatOf(id){
+  var list = allSeats();
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return list[0];
+}
+function seatNoOf(id){
+  var list = allSeats(), idx = 0;
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) idx = i;
+  return pad2(idx + 1) + 'A';
+}
+function flightNoFor(d){ return 'FF ' + (100 + (((d.getMonth() + 1) * 31 + d.getDate()) % 900)); }
+function gateFor(o, d){ return 'G' + (1 + ((o.charCodeAt(0) + d.charCodeAt(1) + d.charCodeAt(2)) % 9)); }
+function fmtKm(n){ return Math.round(n).toLocaleString('ko-KR') + ' km'; }
+function fmtClock(sec){
+  sec = Math.max(0, Math.ceil(sec));
+  return pad2(Math.floor(sec / 60)) + ':' + pad2(sec % 60);
+}
+function fmtHM(ms){ var d = new Date(ms); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+function fmtLogDate(d){
+  var wd = ['일','월','화','수','목','금','토'][d.getDay()];
+  return pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + wd + ') ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+/* ============================================================
+   theme
+============================================================ */
+function applyTheme(t, save){
+  if (t !== 'day' && t !== 'sunset' && t !== 'night') t = 'day';
+  state.theme = t;
+  document.documentElement.dataset.theme = t;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLORS[t]);
+  $$('.th-btn').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.themeBtn === t ? 'true' : 'false'); });
+  if (save) store.set('ff.theme', t);
+}
+
+/* ============================================================
+   stars (window + page decoration)
+============================================================ */
+function buildStars(){
+  function mk(seed, count, maxY){
+    var s = seed, out = '';
+    function rnd(){ s = (s * 9301 + 49297) % 233280; return s / 233280; }
+    for (var i = 0; i < count; i++){
+      var x = (rnd() * 100).toFixed(2), y = (rnd() * maxY).toFixed(2);
+      var sz = (rnd() * 1.8 + 0.9).toFixed(2), d = (rnd() * 4).toFixed(1), o = (rnd() * 0.55 + 0.45).toFixed(2);
+      out += '<i style="left:' + x + '%;top:' + y + '%;width:' + sz + 'px;height:' + sz + 'px;animation-delay:-' + d + 's;opacity:' + o + '"></i>';
+    }
+    return out;
+  }
+  var w = $('#wStars'); if (w) w.innerHTML = mk(17, 30, 74);
+  var d = $('#decoStars'); if (d) d.innerHTML = mk(41, 44, 100);
+}
+
+/* ============================================================
+   boarding screen rendering
+============================================================ */
+function renderOrigin(){
+  var row = $('#originRow');
+  row.innerHTML = HOME_CODES.map(function(c){
+    var a = AIRPORTS[c];
+    return '<button type="button" class="origin-chip" data-origin="' + c + '" role="radio" aria-checked="' + (state.origin === c) + '"><b>' + c + '</b><span>' + a.city + '</span></button>';
+  }).join('');
+}
+
+function destListSorted(){
+  var o = AIRPORTS[state.origin];
+  return Object.keys(AIRPORTS).filter(function(c){ return c !== state.origin; })
+    .map(function(c){ return { code:c, a:AIRPORTS[c], km:distKm(o, AIRPORTS[c]) }; })
+    .sort(function(x, y){ return x.km - y.km; });
+}
+
+function renderDest(){
+  var grid = $('#destGrid');
+  var o = AIRPORTS[state.origin];
+  var sorted = destListSorted();
+  var visible = destExpanded ? sorted : sorted.slice(0, 10);
+  if (!destExpanded && !visible.some(function(v){ return v.code === state.dest; })){
+    var sel = sorted.filter(function(v){ return v.code === state.dest; })[0];
+    if (sel) visible = visible.slice(0, 9).concat([sel]);
+  }
+  grid.innerHTML = visible.map(function(v){
+    var on = state.dest === v.code;
+    return '<button type="button" class="dest-btn" data-dest="' + v.code + '" role="radio" aria-checked="' + on + '">' +
+      '<span class="df" aria-hidden="true">' + v.a.flag + '</span>' +
+      '<span class="dest-main"><b>' + v.a.city + '</b><small>' + v.code + ' · ' + Math.round(v.km).toLocaleString('ko-KR') + ' km</small></span>' +
+      '</button>';
+  }).join('');
+  var more = $('#destMore');
+  if (sorted.length <= 10){ more.hidden = true; }
+  else {
+    more.hidden = false;
+    more.textContent = destExpanded ? '접기' : '도시 더 보기 · ' + (sorted.length - 10) + '개';
+    more.setAttribute('aria-expanded', destExpanded ? 'true' : 'false');
+  }
+  $('#destSub').textContent = o.city + ' 출발 · 가까운 순서로 ' + sorted.length + '개 도시';
+}
+
+function flashDest(code){
+  var b = document.querySelector('#destGrid [data-dest="' + code + '"]');
+  if (!b) return;
+  b.classList.remove('picked'); void b.offsetWidth; b.classList.add('picked');
+  if (b.scrollIntoView) { try { b.scrollIntoView({ block:'nearest', behavior:'smooth' }); } catch(e){ b.scrollIntoView(false); } }
+}
+
+function selectOrigin(code){
+  if (!AIRPORTS[code] || state.origin === code) return;
+  state.origin = code;
+  store.set('ff.homeAirport', code);
+  if (state.dest === code) { state.dest = nearestOther(code); store.set('ff.dest', state.dest); }
+  renderOrigin(); renderDest(); renderPass();
+  vibrate(8);
+}
+
+function selectDest(code){
+  if (!AIRPORTS[code] || code === state.origin) return;
+  state.dest = code;
+  store.set('ff.dest', code);
+  renderDest(); renderPass();
+  vibrate(8);
+}
+
+function randomDest(){
+  var list = Object.keys(AIRPORTS).filter(function(c){ return c !== state.origin; });
+  var pick = list[Math.floor(Math.random() * list.length)];
+  if (pick === state.dest && list.length > 1) pick = list[(list.indexOf(pick) + 1) % list.length];
+  selectDest(pick);
+  flashDest(pick);
+}
+
+function renderDuration(){
+  var row = $('#durRow');
+  row.innerHTML = PRESETS.map(function(p){
+    var on = state.durSource === 'preset' && state.duration === p.min;
+    return '<button type="button" class="dur-btn" data-dur="' + p.min + '" role="radio" aria-checked="' + on + '"><b>' + p.min + '</b><span>분</span>' + (p.badge ? '<em>' + p.badge + '</em>' : '') + '</button>';
+  }).join('');
+  $('#routineHint').hidden = state.duration !== 40;
+}
+
+function setPreset(min){
+  state.duration = min;
+  state.durSource = 'preset';
+  store.set('ff.duration', String(min));
+  hideDurError();
+  $('#customDur').value = '';
+  renderDuration(); renderPass();
+  vibrate(8);
+}
+
+function getChosenDuration(){
+  var raw = $('#customDur').value.trim();
+  if (raw !== ''){
+    var n = Number(raw);
+    if (!isFinite(n) || n < 5 || n > 180 || Math.floor(n) !== n) return null;
+    return n;
+  }
+  return state.duration;
+}
+function showDurError(clampMessage){
+  $('#durError').hidden = false;
+  $('.dur-input-wrap').classList.add('is-bad');
+  var i = $('#customDur');
+  i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake');
+  try { i.focus(); } catch(e){}
+  if (clampMessage) toast(clampMessage);
+}
+function hideDurError(){
+  $('#durError').hidden = true;
+  $('.dur-input-wrap').classList.remove('is-bad');
+}
+
+function renderSeats(){
+  var list = allSeats();
+  $('#seatRow').innerHTML = list.map(function(s){
+    return '<button type="button" class="seat-chip" data-seat="' + s.id + '" role="radio" aria-checked="' + (state.seatId === s.id) + '"><span aria-hidden="true">' + s.emoji + '</span>' + esc(s.label) + '</button>';
+  }).join('') + '<button type="button" class="seat-add" data-add-seat="1">＋ 직접 추가</button>';
+}
+function selectSeat(id){
+  if (!seatExists(id)) return;
+  state.seatId = id;
+  store.set('ff.seat', id);
+  renderSeats(); renderPass();
+  vibrate(8);
+}
+function addSeat(label){
+  label = label.replace(/\s+/g, ' ').trim();
+  if (!label){ toast('좌석 이름을 먼저 적어 주세요'); return false; }
+  if (label.length > 14) label = label.slice(0, 14);
+  var id = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+  var seat = { id:id, emoji:'✨', label:label };
+  state.customSeats.push(seat);
+  store.set('ff.customSeats', JSON.stringify(state.customSeats));
+  state.seatId = id;
+  store.set('ff.seat', id);
+  renderSeats(); renderPass();
+  toast('새 좌석에 앉았어요 · ' + seat.emoji + ' ' + seat.label);
+  return true;
+}
+
+function renderPass(){
+  var o = AIRPORTS[state.origin], d = AIRPORTS[state.dest];
+  var seat = seatOf(state.seatId);
+  var km = distKm(o, d);
+  var dur = state.duration;
+  var now = new Date();
+  var flightNo = flightNoFor(now);
+  var gate = gateFor(o.code, d.code);
+  var seatNo = seatNoOf(state.seatId);
+  $('#passPaper').innerHTML =
+    '<div class="pass-main">' +
+      '<div class="pass-top">' +
+        '<div class="pass-air"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span>FOCUS AIR</span></div>' +
+        '<span class="pass-kind">BOARDING PASS</span>' +
+      '</div>' +
+      '<div class="pass-route">' +
+        '<div class="ap"><div class="ap-code">' + o.code + '</div><div class="ap-city">' + o.city + '</div></div>' +
+        '<div class="pass-mid" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" transform="rotate(90 12 12)" d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>' +
+        '<div class="ap right"><div class="ap-code">' + d.code + '</div><div class="ap-city">' + d.city + '</div></div>' +
+      '</div>' +
+      '<div class="pass-grid">' +
+        '<div><span>시간</span><b>' + dur + '분</b></div>' +
+        '<div><span>좌석</span><b>' + seatNo + '</b></div>' +
+        '<div><span>탑승구</span><b>' + gate + '</b></div>' +
+        '<div><span>거리</span><b>' + Math.round(km).toLocaleString('ko-KR') + ' km</b></div>' +
+      '</div>' +
+      '<div class="pass-purpose"><span>과목</span><b>' + seat.emoji + ' ' + esc(seat.label) + '</b></div>' +
+      '<div class="pass-barcode" aria-hidden="true"></div>' +
+    '</div>' +
+    '<div class="pass-perf" aria-hidden="true"><i class="notch l"></i><i class="notch r"></i></div>' +
+    '<div class="pass-stub">' +
+      '<div class="stub-l"><b>' + o.code + ' → ' + d.code + '</b><span>' + flightNo + ' · SEAT ' + seatNo + '</span></div>' +
+      '<div class="stub-r"><b>' + fmtClock(dur * 60) + '</b><span>' + seat.emoji + ' ' + esc(seat.label) + '</span></div>' +
+    '</div>';
+}
+
+function renderBoarding(){
+  renderOrigin(); renderDest(); renderDuration(); renderSeats(); renderPass();
+  refreshLiveUI();
+}
+
+/* ============================================================
+   live banner / tab state helpers
+============================================================ */
+function remainingNow(){
+  if (!flight) return 0;
+  if (flight.paused) return flight.remainingMs || 0;
+  return Math.max(0, flight.endAt - Date.now());
+}
+function bannerSubText(){
+  if (!flight) return '';
+  var t = fmtClock(Math.ceil(remainingNow() / 1000));
+  if (flight.paused) return '일시정지 중 · ' + t + ' 남음 · ' + flight.origin + ' → ' + flight.dest;
+  return '남은 시간 ' + t + ' · ' + flight.origin + ' → ' + flight.dest + (flight.seatLabel ? ' · ' + flight.seatEmoji + ' ' + flight.seatLabel : '');
+}
+function refreshLiveUI(){
+  var banner = $('#activeBanner'), btn = $('#btnTakeoff');
+  var tfBtn = document.querySelector('#tabbar [data-tab="flight"]');
+  if (flight){
+    banner.hidden = false;
+    $('#activeBannerTitle').textContent = '지금 비행 중이에요';
+    $('#activeBannerSub').textContent = bannerSubText();
+    btn.hidden = true;
+    if (tfBtn) tfBtn.classList.add('has-live');
+    $('#flightIdle').hidden = true;
+    $('#flightShell').hidden = false;
+  } else {
+    banner.hidden = true;
+    btn.hidden = false;
+    if (tfBtn) tfBtn.classList.remove('has-live');
+    $('#flightIdle').hidden = false;
+    $('#flightShell').hidden = true;
+  }
+  updateMiniBar();
+}
+function updateBannerTick(){
+  var b = $('#activeBanner');
+  if (b && !b.hidden && flight) $('#activeBannerSub').textContent = bannerSubText();
+}
+
+/* ============================================================
+   flight audio (Web Audio API, synthesized)
+============================================================ */
+var Sound = (function(){
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctx = null, master = null, built = false;
+  var ch = {};
+
+  function masterFromVol(v){ return Math.pow(Math.max(0, Math.min(100, v)) / 100, 1.5) * 0.9; }
+  function pinkBuffer(){
+    var len = Math.floor(ctx.sampleRate * 3);
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0), b0 = 0, b1 = 0, b2 = 0;
+    for (var i = 0; i < len; i++){
+      var w = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + w * 0.0990460;
+      b1 = 0.96300 * b1 + w * 0.2965164;
+      b2 = 0.57000 * b2 + w * 1.0526913;
+      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22;
+    }
+    return buf;
+  }
+  function whiteBuffer(){
+    var len = Math.floor(ctx.sampleRate * 3);
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+    return buf;
+  }
+  function loop(buf){
+    var s = ctx.createBufferSource();
+    s.buffer = buf; s.loop = true;
+    s.start(0, Math.random() * 2);
+    return s;
+  }
+  function osc(freq, gainVal, target){
+    var o = ctx.createOscillator(); o.frequency.value = freq;
+    var g = ctx.createGain(); g.gain.value = gainVal;
+    o.connect(g); g.connect(target); o.start();
+    return { o: o, g: g };
+  }
+  function lfo(freq, gainVal, target){
+    var o = ctx.createOscillator(); o.frequency.value = freq;
+    var g = ctx.createGain(); g.gain.value = gainVal;
+    o.connect(g); g.connect(target); o.start();
+  }
+  function build(){
+    if (built || !AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = masterFromVol(state.volume);
+    master.connect(ctx.destination);
+    var pink = pinkBuffer();
+
+    // engine
+    (function(){
+      var chan = ctx.createGain(); chan.gain.value = 0; chan.connect(master);
+      var src = loop(pink);
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 170; lp.Q.value = 0.7;
+      var g = ctx.createGain(); g.gain.value = 1.7;
+      src.connect(lp); lp.connect(g); g.connect(chan);
+      var src2 = loop(pink);
+      var lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 420; lp2.Q.value = 0.5;
+      var g2 = ctx.createGain(); g2.gain.value = 0.35;
+      src2.connect(lp2); lp2.connect(g2); g2.connect(chan);
+      osc(55, 0.06, chan);
+      osc(110, 0.02, chan);
+      lfo(0.12, 0.25, g.gain);
+      ch.engine = chan;
+    })();
+
+    // rain
+    (function(){
+      var chan = ctx.createGain(); chan.gain.value = 0; chan.connect(master);
+      var white = whiteBuffer();
+      var src = loop(white);
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700; hp.Q.value = 0.5;
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7500;
+      var g = ctx.createGain(); g.gain.value = 0.3;
+      src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(chan);
+      var src2 = loop(pink);
+      var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.6;
+      var g2 = ctx.createGain(); g2.gain.value = 0.22;
+      src2.connect(bp); bp.connect(g2); g2.connect(chan);
+      lfo(0.21, 0.06, g.gain);
+      ch.rain = chan;
+    })();
+
+    // wind
+    (function(){
+      var chan = ctx.createGain(); chan.gain.value = 0; chan.connect(master);
+      var src = loop(pinkBuffer());
+      var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 460; bp.Q.value = 1.4;
+      var g = ctx.createGain(); g.gain.value = 0.85;
+      src.connect(bp); bp.connect(g); g.connect(chan);
+      lfo(0.07, 230, bp.frequency);
+      lfo(0.05, 0.22, g.gain);
+      ch.wind = chan;
+    })();
+
+    built = true;
+    applyAll();
+  }
+  function applyAll(){
+    if (!built) return;
+    ['engine','rain','wind'].forEach(function(n){
+      ch[n].gain.setTargetAtTime(state.sound[n] ? 1 : 0, ctx.currentTime, 0.08);
+    });
+    master.gain.setTargetAtTime(masterFromVol(state.volume), ctx.currentTime, 0.05);
+  }
+  function ensureRunning(){
+    if (!AC) return false;
+    build();
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch(e){}
+    return true;
+  }
+  return {
+    isSupported: function(){ return !!AC; },
+    setOn: function(name, on){
+      if (!ensureRunning()) return;
+      ch[name].gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.12);
+    },
+    setVolume: function(v){
+      if (!built) return;
+      master.gain.setTargetAtTime(masterFromVol(v), ctx.currentTime, 0.05);
+    },
+    resumeForFlight: function(){
+      if (!AC) return;
+      if (!(state.sound.engine || state.sound.rain || state.sound.wind)) return;
+      if (ensureRunning()) applyAll();
+    },
+    stopAll: function(){
+      if (!built) return;
+      ['engine','rain','wind'].forEach(function(n){ ch[n].gain.setTargetAtTime(0, ctx.currentTime, 0.25); });
+    }
+  };
+})();
+
+function syncSoundUI(){
+  $$('.snd-row').forEach(function(row){
+    var n = row.dataset.snd, on = !!state.sound[n];
+    row.setAttribute('aria-checked', on ? 'true' : 'false');
+    row.disabled = !Sound.isSupported();
+  });
+  $('#sndNote').hidden = Sound.isSupported();
+  $('#volRange').value = String(state.volume);
+  $('#volVal').textContent = state.volume + '%';
+  updateSoundBtnIcon();
+}
+function updateSoundBtnIcon(){
+  var anyOn = state.sound.engine || state.sound.rain || state.sound.wind;
+  var b = $('#btnSound');
+  if (b) b.classList.toggle('is-muted', !anyOn);
+}
+function toggleSound(name){
+  if (!Sound.isSupported()) return;
+  state.sound[name] = !state.sound[name];
+  store.set('ff.snd.' + name, state.sound[name] ? '1' : '0');
+  Sound.setOn(name, state.sound[name]);
+  syncSoundUI();
+  vibrate(8);
+}
+
+/* ============================================================
+   flight lifecycle
+============================================================ */
+var tickId = null;
+function startTicker(){ stopTicker(); tickId = window.setInterval(tick, 250); }
+function stopTicker(){ if (tickId){ clearInterval(tickId); tickId = null; } }
+
+function onTakeoff(){
+  if (flight || $('#passPaper').classList.contains('tearing')) return;
+  var dur = getChosenDuration();
+  if (dur === null){ showDurError('5분에서 180분 사이로 입력해 주세요'); return; }
+  state.duration = Math.round(dur);
+  state.durSource = PRESETS.some(function(p){ return p.min === state.duration; }) ? 'preset' : 'custom';
+  store.set('ff.duration', String(state.duration));
+  store.set('ff.homeAirport', state.origin);
+  store.set('ff.dest', state.dest);
+  store.set('ff.seat', state.seatId);
+  hideDurError();
+  vibrate(18);
+
+  var paper = $('#passPaper');
+  paper.classList.add('tearing');
+  window.setTimeout(function(){
+    paper.classList.remove('tearing');
+    beginFlight();
+  }, 680);
+}
+
+function beginFlight(){
+  var now = Date.now();
+  var seat = seatOf(state.seatId);
+  var durMs = state.duration * 60000;
+  flight = {
+    id: 'f' + now.toString(36),
+    flightNo: flightNoFor(new Date(now)),
+    origin: state.origin,
+    dest: state.dest,
+    durationMs: durMs,
+    seatId: seat.id,
+    seatLabel: seat.label,
+    seatEmoji: seat.emoji,
+    seatNo: seatNoOf(seat.id),
+    km: Math.round(distKm(AIRPORTS[state.origin], AIRPORTS[state.dest])),
+    startedAt: now,
+    endAt: now + durMs,
+    remainingMs: null,
+    paused: false
+  };
+  store.set('ff.active', JSON.stringify(flight));
+  setupFlightUI();
+  setTab('flight');
+  startTicker();
+  tick();
+  Sound.resumeForFlight();
+}
+
+function setupFlightUI(){
+  if (!flight) return;
+  var o = AIRPORTS[flight.origin], d = AIRPORTS[flight.dest];
+  $('#ftFlightNo').textContent = flight.flightNo;
+  $('#ftRoute').textContent = o.code + ' ' + o.city + ' → ' + d.code + ' ' + d.city;
+  $('#pureRoute').textContent = o.code + ' → ' + d.code;
+  mapCtx = buildMapCtx(flight.origin, flight.dest);
+  mapRendered = false;
+  applyView();
+  paintPause();
+  refreshLiveUI();
+  paintFlight(remainingNow());
+}
+
+function applyView(){
+  $$('#viewToggle [data-view]').forEach(function(b){ b.setAttribute('aria-selected', b.dataset.view === state.view ? 'true' : 'false'); });
+  var isMap = state.view === 'map';
+  $('#viewWindow').hidden = isMap;
+  $('#viewMap').hidden = !isMap;
+  if (isMap){
+    if (!mapRendered){ renderMapBase(); mapRendered = true; }
+    if (flight) paintMap(progressNow(), remainingNow());
+  }
+}
+
+function setView(v){
+  if (v !== 'window' && v !== 'map') return;
+  state.view = v;
+  store.set('ff.view', v);
+  applyView();
+  if (flight) paintFlight(remainingNow());
+  vibrate(8);
+}
+
+function progressNow(){
+  if (!flight) return 0;
+  var rem = remainingNow();
+  return Math.min(1, Math.max(0, 1 - rem / flight.durationMs));
+}
+
+function paintPause(){
+  var paused = !!(flight && flight.paused);
+  var ico = $('.bp-ico', $('#btnPause')), txt = $('.bp-txt', $('#btnPause'));
+  if (ico) ico.innerHTML = paused
+    ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5Z"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.3"/><rect x="14" y="5" width="4" height="14" rx="1.3"/></svg>';
+  if (txt) txt.textContent = paused ? '계속 비행' : '일시정지';
+  var chip = $('#pauseChip'); if (chip) chip.hidden = !paused;
+  var shell = $('#flightShell'); if (shell) shell.classList.toggle('is-paused', paused);
+  var glass = $('#windowGlass'); if (glass) glass.classList.toggle('is-paused', paused);
+  var nd = $('#ndPanel'); if (nd) nd.classList.toggle('is-paused', paused);
+}
+
+function togglePause(){
+  if (!flight) return;
+  if (!flight.paused){
+    flight.paused = true;
+    flight.remainingMs = Math.max(0, flight.endAt - Date.now());
+    flight.endAt = null;
+  } else {
+    flight.paused = false;
+    flight.endAt = Date.now() + (flight.remainingMs || 0);
+    flight.remainingMs = null;
+  }
+  store.set('ff.active', JSON.stringify(flight));
+  paintPause();
+  paintFlight(remainingNow());
+  vibrate(12);
+}
+
+function tick(){
+  if (!flight) return;
+  if (!flight.paused && remainingNow() <= 0){
+    flight.endAt = flight.endAt || Date.now();
+    finishFlight();
+    return;
+  }
+  paintFlight(remainingNow());
+  updateBannerTick();
+}
+
+function paintFlight(rem){
+  if (!flight) return;
+  var dur = flight.durationMs;
+  var prog = Math.min(1, Math.max(0, 1 - rem / dur));
+  var pct = Math.min(100, Math.floor(prog * 100));
+  var tStr = fmtClock(Math.ceil(rem / 1000));
+  $('#flightTimer').textContent = tStr;
+  $('#pureTimer').textContent = tStr;
+  $('#flightPct').textContent = pct + '%';
+  $('#purePct').textContent = pct + '%';
+  var etaStr = flight.paused ? '일시정지' : fmtHM(flight.endAt);
+  $('#flightEta').textContent = etaStr;
+  $('#pureEta').textContent = flight.paused ? '일시정지 중' : ('도착 예정 ' + etaStr);
+  var remKm = Math.max(0, Math.round(flight.km * (1 - prog)));
+  $('#flightKm').textContent = remKm.toLocaleString('ko-KR') + ' km';
+  var w = (prog * 100).toFixed(2) + '%';
+  $('#progressFill').style.width = w;
+  $('#progressPlane').style.left = (2 + prog * 96).toFixed(2) + '%';
+  $('#pureFill').style.width = w;
+  $('#ndRight').textContent = flight.paused ? ('일시정지 · ' + tStr) : ('남은 시간 ' + tStr);
+  if (state.view === 'map' && mapCtx && mapRendered) paintMap(prog, remKm);
+  updateMiniBar();
+}
+
+/* ---------- route display (ND map) ---------- */
+var MAP_W = 400, MAP_H = 300;
+function buildMapCtx(originCode, destCode){
+  var o = AIRPORTS[originCode], d = AIRPORTS[destCode];
+  var dLon = normDelta(o.lon, d.lon);
+  var targetLon = o.lon + dLon;
+  var kx = Math.cos(toRad((o.lat + d.lat) / 2));
+  var samples = [], N = 48;
+  for (var i = 0; i <= N; i++) samples.push(gcPoint(o.lat, o.lon, d.lat, targetLon, i / N));
+  var minX = Infinity, maxX = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  samples.forEach(function(p){
+    var x = p.lon * kx;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (p.lat < minLat) minLat = p.lat; if (p.lat > maxLat) maxLat = p.lat;
+  });
+  var spanX = Math.max(maxX - minX, 2.8 * kx) * 1.55;
+  var spanLat = Math.max(maxLat - minLat, 2.6) * 1.55;
+  var u = Math.max(spanX / MAP_W, spanLat / MAP_H);
+  spanX = u * MAP_W; spanLat = u * MAP_H;
+  var cx = (minX + maxX) / 2, cy = (minLat + maxLat) / 2;
+  var view = { minX: cx - spanX / 2, maxX: cx + spanX / 2, minLat: cy - spanLat / 2, maxLat: cy + spanLat / 2, kx: kx };
+  return { o:o, d:d, targetLon:targetLon, samples:samples, view:view };
+}
+function projXY(lat, lon, v){
+  var x = ((lon * v.kx) - v.minX) / (v.maxX - v.minX) * MAP_W;
+  var y = (v.maxLat - lat) / (v.maxLat - v.minLat) * MAP_H;
+  return [x, y];
+}
+function renderMapBase(){
+  if (!mapCtx) return;
+  var svg = $('#ndSvg');
+  var v = mapCtx.view, o = mapCtx.o, d = mapCtx.d;
+  var lonSpan = (v.maxX - v.minX) / v.kx, latSpan = v.maxLat - v.minLat;
+  var maxSpan = Math.max(lonSpan, latSpan);
+  var steps = [0.5, 1, 2, 5, 10, 15, 30], step = 30;
+  for (var si = 0; si < steps.length; si++){ if (maxSpan / steps[si] <= 7){ step = steps[si]; break; } }
+
+  var grid = '';
+  var lonA = Math.ceil(v.minX / v.kx / step) * step, lonB = Math.floor(v.maxX / v.kx / step) * step;
+  for (var lo = lonA; lo <= lonB + 1e-6; lo += step){
+    var gx = ((lo * v.kx) - v.minX) / (v.maxX - v.minX) * MAP_W;
+    grid += '<line x1="' + gx.toFixed(1) + '" y1="0" x2="' + gx.toFixed(1) + '" y2="' + MAP_H + '"/>';
+  }
+  var latA = Math.ceil(v.minLat / step) * step, latB = Math.floor(v.maxLat / step) * step;
+  for (var la = latA; la <= latB + 1e-6; la += step){
+    var gy = (v.maxLat - la) / (v.maxLat - v.minLat) * MAP_H;
+    grid += '<line x1="0" y1="' + gy.toFixed(1) + '" x2="' + MAP_W + '" y2="' + gy.toFixed(1) + '"/>';
+  }
+
+  var landD = '';
+  for (var pi = 0; pi < LAND.length; pi++){
+    var poly = LAND[pi], pmin = Infinity, pmax = -Infinity;
+    for (var k0 = 0; k0 < poly.length; k0++){ var plo = poly[k0][0]; if (plo < pmin) pmin = plo; if (plo > pmax) pmax = plo; }
+    for (var k = -1; k <= 2; k++){
+      var xa = ((pmin + 360 * k) * v.kx - v.minX) / (v.maxX - v.minX) * MAP_W;
+      var xb = ((pmax + 360 * k) * v.kx - v.minX) / (v.maxX - v.minX) * MAP_W;
+      if (xb < -40 || xa > MAP_W + 40) continue;
+      for (var q = 0; q < poly.length; q++){
+        var xy = projXY(poly[q][1], poly[q][0] + 360 * k, v);
+        landD += (q === 0 ? 'M' : 'L') + xy[0].toFixed(1) + ' ' + xy[1].toFixed(1);
+      }
+      landD += 'Z';
+    }
+  }
+
+  var routeD = '';
+  for (var s = 0; s < mapCtx.samples.length; s++){
+    var sp = mapCtx.samples[s];
+    var p = projXY(sp.lat, sp.lon, v);
+    routeD += (s === 0 ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+  }
+
+  var oxy = projXY(o.lat, o.lon, v);
+  var dxy = projXY(d.lat, mapCtx.targetLon, v);
+  var oAnchor = oxy[0] <= dxy[0] ? 'end' : 'start', oDx = oxy[0] <= dxy[0] ? -9 : 9;
+  var dAnchor = dxy[0] <= oxy[0] ? 'end' : 'start', dDx = dxy[0] <= oxy[0] ? -9 : 9;
+  var oy1 = Math.max(18, oxy[1] - 12), oy2 = Math.min(MAP_H - 6, oy1 + 13);
+  var dy1 = Math.min(MAP_H - 26, dxy[1] + 17), dy2 = Math.min(MAP_H - 8, dy1 + 13);
+
+  svg.innerHTML =
+    '<rect x="0" y="0" width="' + MAP_W + '" height="' + MAP_H + '" fill="#061226"/>' +
+    '<g class="nd-grid">' + grid + '</g>' +
+    '<path class="nd-land" d="' + landD + '"/>' +
+    '<path class="nd-route-total" d="' + routeD + '"/>' +
+    '<path class="nd-route-flown" id="ndFlown" d=""/>' +
+    '<g class="nd-marker nd-origin">' +
+      '<circle cx="' + oxy[0].toFixed(1) + '" cy="' + oxy[1].toFixed(1) + '" r="4.5"/>' +
+      '<text class="mk-code" x="' + (oxy[0] + oDx).toFixed(1) + '" y="' + oy1.toFixed(1) + '" text-anchor="' + oAnchor + '">' + o.code + '</text>' +
+      '<text class="mk-city" x="' + (oxy[0] + oDx).toFixed(1) + '" y="' + oy2.toFixed(1) + '" text-anchor="' + oAnchor + '">' + o.city + '</text>' +
+    '</g>' +
+    '<g class="nd-marker nd-dest">' +
+      '<circle class="ring" cx="' + dxy[0].toFixed(1) + '" cy="' + dxy[1].toFixed(1) + '" r="7" style="transform-origin:' + dxy[0].toFixed(1) + 'px ' + dxy[1].toFixed(1) + 'px"/>' +
+      '<circle cx="' + dxy[0].toFixed(1) + '" cy="' + dxy[1].toFixed(1) + '" r="4.5"/>' +
+      '<text class="mk-code" x="' + (dxy[0] + dDx).toFixed(1) + '" y="' + dy1.toFixed(1) + '" text-anchor="' + dAnchor + '">' + d.code + '</text>' +
+      '<text class="mk-city" x="' + (dxy[0] + dDx).toFixed(1) + '" y="' + dy2.toFixed(1) + '" text-anchor="' + dAnchor + '">' + d.city + '</text>' +
+    '</g>' +
+    '<g id="ndPlane" class="nd-plane" transform="translate(' + oxy[0].toFixed(1) + ' ' + oxy[1].toFixed(1) + ') scale(1.15)">' +
+      '<path d="M9 0 C7 -1.2 4.5 -1.6 2.2 -1.6 L-0.8 -6.2 L-3 -6.2 L-1.4 -1.6 L-4.4 -1.4 L-6 -3.2 L-7.6 -3.2 L-6.8 0 L-7.6 3.2 L-6 3.2 L-4.4 1.4 L-1.4 1.6 L-3 6.2 L-0.8 6.2 L2.2 1.6 C4.5 1.6 7 1.2 9 0 Z"/>' +
+    '</g>' +
+    '<text class="nd-north" x="378" y="22">N</text>';
+}
+
+function paintMap(prog, remKm){
+  if (!mapCtx) return;
+  var v = mapCtx.view, o = mapCtx.o, d = mapCtx.d, tLon = mapCtx.targetLon;
+  var seg = Math.max(2, Math.ceil(prog * 36));
+  var fd = '';
+  for (var i = 0; i <= seg; i++){
+    var f = prog * i / seg;
+    var q = gcPoint(o.lat, o.lon, d.lat, tLon, f);
+    var xy = projXY(q.lat, q.lon, v);
+    fd += (i === 0 ? 'M' : 'L') + xy[0].toFixed(1) + ' ' + xy[1].toFixed(1);
+  }
+  var flown = $('#ndFlown'); if (flown) flown.setAttribute('d', fd);
+  var cur = gcPoint(o.lat, o.lon, d.lat, tLon, prog);
+  var cxy = projXY(cur.lat, cur.lon, v);
+  var f0 = Math.min(prog, 0.98), f1 = Math.min(1, f0 + 0.02);
+  var pA = gcPoint(o.lat, o.lon, d.lat, tLon, f0), pB = gcPoint(o.lat, o.lon, d.lat, tLon, f1);
+  var a = projXY(pA.lat, pA.lon, v), b = projXY(pB.lat, pB.lon, v);
+  var ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  if (!isFinite(ang)) ang = 0;
+  var plane = $('#ndPlane');
+  if (plane) plane.setAttribute('transform', 'translate(' + cxy[0].toFixed(1) + ' ' + cxy[1].toFixed(1) + ') rotate(' + ang.toFixed(1) + ') scale(1.15)');
+  var nr = $('#ndRemain'); if (nr) nr.textContent = Math.max(0, Math.round(remKm)).toLocaleString('ko-KR') + ' km';
+}
+
+/* ---------- finish / early end ---------- */
+function finishFlight(){
+  if (!flight) return;
+  var f = flight;
+  var endedAt = f.paused ? Date.now() : (f.endAt || Date.now());
+  var entry = {
+    id: 'l' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36),
+    flightNo: f.flightNo,
+    origin: f.origin, dest: f.dest,
+    durationMin: Math.round(f.durationMs / 60000),
+    km: f.km,
+    seatId: f.seatId, seatLabel: f.seatLabel, seatEmoji: f.seatEmoji, seatNo: f.seatNo,
+    startedAt: f.startedAt, endedAt: endedAt
+  };
+  var before = totalKm();
+  flight = null;
+  stopTicker();
+  Sound.stopAll();
+  setPure(false);
+  paintPause();
+  mapCtx = null; mapRendered = false;
+  store.set('ff.log.' + entry.id, JSON.stringify(entry));
+  store.del('ff.active');
+  refreshLiveUI();
+  renderBoarding();
+  renderLog();
+  showLanding(entry, before);
+}
+
+function earlyEnd(){
+  if (!flight) return;
+  flight = null;
+  stopTicker();
+  Sound.stopAll();
+  setPure(false);
+  mapCtx = null; mapRendered = false;
+  store.del('ff.active');
+  paintPause();
+  refreshLiveUI();
+  renderBoarding();
+  renderLog();
+  setTab('boarding');
+  toast('조기 착륙했어요. 이번 비행은 기록에 남지 않았어요.');
+}
+
+/* ============================================================
+   landing overlay
+============================================================ */
+function showLanding(entry, beforeKm){
+  var o = AIRPORTS[entry.origin], d = AIRPORTS[entry.dest];
+  $('#ltOrigin').textContent = o.code;
+  $('#ltDest').textContent = d.code;
+  $('#ltCities').textContent = o.city + ' → ' + d.city + (entry.durationMin ? ' · ' + entry.durationMin + '분 집중' : '');
+  $('#ltMeta').textContent = entry.seatEmoji + ' ' + entry.seatLabel + ' · 좌석 ' + entry.seatNo + ' · ' + Math.round(entry.km).toLocaleString('ko-KR') + ' km';
+  var dt = new Date(entry.endedAt || Date.now());
+  $('#ltDate').textContent = pad2(dt.getMonth() + 1) + '.' + pad2(dt.getDate());
+  var after = beforeKm + entry.km;
+  var tBefore = tierOf(beforeKm), tAfter = tierOf(after);
+  var tierEl = $('#landingTier');
+  if (tAfter.idx > tBefore.idx){
+    tierEl.innerHTML = '<b>🎉 ' + tAfter.name + ' 등급 승급!</b> ' + fmtKm(entry.km) + ' 적립 · 총 ' + fmtKm(after);
+  } else {
+    tierEl.textContent = '+' + Math.round(entry.km).toLocaleString('ko-KR') + ' km 적립 · ' + tAfter.name + ' · 총 ' + fmtKm(after);
+  }
+  var ov = $('#landingOverlay');
+  ov.hidden = false;
+  document.body.classList.add('overlay-on');
+  updateMiniBar();
+  var stamp = $('#landingStamp'), ticket = $('#landingTicket');
+  stamp.classList.remove('stamp-in'); ticket.classList.remove('ticket-in');
+  void stamp.offsetWidth;
+  stamp.classList.add('stamp-in'); ticket.classList.add('ticket-in');
+}
+function closeLanding(){
+  $('#landingOverlay').hidden = true;
+  document.body.classList.remove('overlay-on');
+  updateMiniBar();
+}
+function landingVisible(){ return !$('#landingOverlay').hidden; }
+
+/* ============================================================
+   log / membership
+============================================================ */
+function readLogs(){
+  var out = [];
+  store.keys().forEach(function(k){
+    if (!k || k.indexOf('ff.log.') !== 0) return;
+    try {
+      var o = JSON.parse(store.get(k));
+      if (o && o.origin && o.dest && AIRPORTS[o.origin] && AIRPORTS[o.dest]) out.push(o);
+    } catch(e){}
+  });
+  out.sort(function(a, b){ return (b.endedAt || 0) - (a.endedAt || 0); });
+  return out;
+}
+function totalKm(){ return readLogs().reduce(function(s, l){ return s + (Number(l.km) || 0); }, 0); }
+function tierOf(km){
+  var t = TIERS[0];
+  for (var i = 0; i < TIERS.length; i++){ if (km >= TIERS[i].min) t = TIERS[i]; }
+  return { idx:TIERS.indexOf(t), name:t.name, min:t.min, next:t.next, stripes:t.stripes };
+}
+
+function renderLog(){
+  var logs = readLogs();
+  var totalMin = logs.reduce(function(s, l){ return s + (Number(l.durationMin) || 0); }, 0);
+  var km = logs.reduce(function(s, l){ return s + (Number(l.km) || 0); }, 0);
+  var tier = tierOf(km);
+
+  var card = $('#memberCard');
+  card.className = 'member-card tier-' + tier.name.toLowerCase();
+  $('#mcTier').textContent = tier.name;
+  $('#mcKm').textContent = fmtKm(km);
+  $$('#mcStripes i').forEach(function(el, i){ el.classList.toggle('on', i < tier.stripes); });
+  if (tier.next != null){
+    var nextTier = TIERS[tier.idx + 1];
+    var remain = Math.max(0, tier.next - km);
+    $('#mcNextLabel').textContent = '다음 등급 ' + nextTier.name + '까지';
+    $('#mcNext').textContent = fmtKm(remain);
+    var pct = Math.min(100, Math.max(0, (km - tier.min) / (tier.next - tier.min) * 100));
+    $('#mcProgress').style.width = pct.toFixed(1) + '%';
+  } else {
+    $('#mcNextLabel').textContent = '최고 등급 달성 ✈';
+    $('#mcNext').textContent = 'CAPTAIN';
+    $('#mcProgress').style.width = '100%';
+  }
+  $('#stFlights').textContent = String(logs.length);
+  $('#stMin').textContent = totalMin.toLocaleString('ko-KR');
+  $('#stKm').textContent = Math.round(km).toLocaleString('ko-KR');
+  $('#logCount').textContent = logs.length + '편의 비행';
+
+  var list = $('#logList');
+  if (!logs.length){
+    list.innerHTML =
+      '<div class="log-empty">' +
+        '<div class="le-art" aria-hidden="true">✈️</div>' +
+        '<p class="le-title">아직 첫 비행 전이에요</p>' +
+        '<p class="le-sub">탑승 탭에서 노선과 시간을 고르고<br>첫 번째 이륙을 해 보세요.</p>' +
+        '<button type="button" class="btn-primary" data-goto-boarding="1">✈️ 첫 비행 예약하러 가기</button>' +
+      '</div>';
+    return;
+  }
+  list.innerHTML = logs.map(function(l){
+    var o = AIRPORTS[l.origin], d = AIRPORTS[l.dest];
+    var dt = new Date(l.endedAt || l.startedAt || Date.now());
+    return '<article class="log-pass">' +
+      '<div class="lp-main">' +
+        '<div class="lp-head"><span>' + esc(l.flightNo || 'FF') + '</span><span>' + fmtLogDate(dt) + '</span></div>' +
+        '<div class="lp-route"><span class="lp-code">' + o.code + '</span><span class="lp-arrow" aria-hidden="true">→</span><span class="lp-code">' + d.code + '</span><span class="lp-cities">' + o.city + ' → ' + d.city + '</span></div>' +
+        '<div class="lp-meta">' +
+          '<span>' + (Number(l.durationMin) || 0) + '분 집중</span>' +
+          '<span>' + (l.seatEmoji || '✨') + ' ' + esc(l.seatLabel || '') + '</span>' +
+          '<span>좌석 ' + esc(l.seatNo || '01A') + '</span>' +
+          '<span>' + Math.round(Number(l.km) || 0).toLocaleString('ko-KR') + ' km</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="lp-stamp" aria-hidden="true"><div class="stamp"><b>LANDED</b><small>' + pad2(dt.getMonth() + 1) + '.' + pad2(dt.getDate()) + '</small></div></div>' +
+      '</article>';
+  }).join('');
+}
+
+/* ============================================================
+   tabs
+============================================================ */
+function setTab(name){
+  if (name !== 'boarding' && name !== 'flight' && name !== 'log') name = 'boarding';
+  currentTab = name;
+  sstore.set('ff.tab', name);
+  $('#screen-boarding').hidden = name !== 'boarding';
+  $('#screen-flight').hidden = name !== 'flight';
+  $('#screen-log').hidden = name !== 'log';
+  $('#topbar').classList.toggle('is-hidden', name === 'flight');
+  $$('#tabbar [data-tab]').forEach(function(b){
+    var on = b.dataset.tab === name;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (name === 'boarding') renderBoarding();
+  if (name === 'log') renderLog();
+  if (name === 'flight'){
+    refreshLiveUI();
+    if (flight){ applyView(); paintFlight(remainingNow()); }
+  }
+  window.scrollTo(0, 0);
+  updateMiniBar();
+}
+
+/* ============================================================
+   pure mode
+============================================================ */
+function setPure(on){
+  on = !!on;
+  if (on && !flight) return;
+  pureOn = on;
+  $('#pureLayer').hidden = !on;
+  document.body.classList.toggle('pure-on', on);
+  sstore.set('ff.pure', on ? '1' : '0');
+  if (on && flight){
+    paintFlight(remainingNow());
+    vibrate(10);
+  }
+}
+var lastPureTap = 0;
+function onPureTap(ev){
+  if (!pureOn) return;
+  if (ev.target && ev.target.closest && ev.target.closest('#pureExit')) return;
+  var now = Date.now();
+  if (now - lastPureTap < 340){ lastPureTap = 0; setPure(false); return; }
+  lastPureTap = now;
+}
+
+/* ============================================================
+   sheets
+============================================================ */
+var openSheetEl = null;
+function openSheet(el){
+  if (openSheetEl && openSheetEl !== el){ openSheetEl.hidden = true; openSheetEl.classList.remove('open'); }
+  openSheetEl = el;
+  el.hidden = false;
+  $('#sheetBackdrop').hidden = false;
+  void el.offsetWidth;
+  el.classList.add('open');
+  document.body.classList.add('sheet-on');
+}
+function closeSheet(){
+  var el = openSheetEl;
+  if (!el) return;
+  openSheetEl = null;
+  el.classList.remove('open');
+  var ref = el;
+  window.setTimeout(function(){ if (openSheetEl !== ref) ref.hidden = true; }, 220);
+  $('#sheetBackdrop').hidden = true;
+  document.body.classList.remove('sheet-on');
+}
+
+/* ============================================================
+   restore active flight (reload / closed window)
+============================================================ */
+function restoreActiveFlight(){
+  var raw = store.get('ff.active');
+  if (!raw) return;
+  var f = null;
+  try { f = JSON.parse(raw); } catch(e){ f = null; }
+  if (!f || !f.origin || !f.dest || !f.durationMs || !AIRPORTS[f.origin] || !AIRPORTS[f.dest]){
+    store.del('ff.active');
+    return;
+  }
+  flight = f;
+  if (!flight.seatLabel){ var s0 = seatOf(flight.seatId || 'khistory'); flight.seatLabel = s0.label; flight.seatEmoji = s0.emoji; flight.seatNo = flight.seatNo || '01A'; }
+  if (flight.paused){
+    flight.remainingMs = Math.max(0, Number(flight.remainingMs) || 0);
+  } else {
+    flight.endAt = Number(flight.endAt) || (Date.now() + flight.durationMs);
+    if (flight.endAt - Date.now() <= 0){ finishFlight(); return; }
+  }
+  setupFlightUI();
+  startTicker();
+}
+
+/* ============================================================
+   events
+============================================================ */
+function bindEvents(){
+  // theme
+  $$('.th-btn').forEach(function(b){
+    b.addEventListener('click', function(){ applyTheme(b.dataset.themeBtn, true); vibrate(8); });
+  });
+
+  // origin
+  $('#originRow').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-origin]') : null;
+    if (b) selectOrigin(b.dataset.origin);
+  });
+  // destination
+  $('#destGrid').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-dest]') : null;
+    if (b) selectDest(b.dataset.dest);
+  });
+  $('#destMore').addEventListener('click', function(){
+    destExpanded = !destExpanded;
+    renderDest();
+  });
+  $('#btnRandom').addEventListener('click', randomDest);
+
+  // duration
+  $('#durRow').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-dur]') : null;
+    if (b) setPreset(parseInt(b.dataset.dur, 10));
+  });
+  var cd = $('#customDur');
+  cd.addEventListener('input', function(){
+    var raw = cd.value.trim();
+    if (raw === ''){
+      hideDurError();
+      state.durSource = PRESETS.some(function(p){ return p.min === state.duration; }) ? 'preset' : 'custom';
+      renderDuration();
+      return;
+    }
+    var n = Number(raw);
+    if (!isFinite(n) || n < 5 || n > 180 || Math.floor(n) !== n){
+      $('#durError').hidden = false;
+      $('.dur-input-wrap').classList.add('is-bad');
+      return;
+    }
+    hideDurError();
+    state.duration = n;
+    state.durSource = 'custom';
+    store.set('ff.duration', String(n));
+    renderDuration(); renderPass();
+  });
+  cd.addEventListener('blur', function(){
+    var raw = cd.value.trim();
+    if (raw === ''){ hideDurError(); renderDuration(); return; }
+    var n = Number(raw);
+    if (!isFinite(n) || n < 5 || n > 180 || Math.floor(n) !== n){
+      $('#durError').hidden = false;
+      $('.dur-input-wrap').classList.add('is-bad');
+    }
+  });
+  cd.addEventListener('keydown', function(ev){ if (ev.key === 'Enter'){ ev.preventDefault(); cd.blur(); } });
+
+  // seats
+  $('#seatRow').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-seat],[data-add-seat]') : null;
+    if (!b) return;
+    if (b.dataset.addSeat){ $('#seatForm').hidden = false; $('#seatInput').focus(); return; }
+    selectSeat(b.dataset.seat);
+  });
+  $('#seatForm').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var input = $('#seatInput');
+    if (addSeat(input.value)){ input.value = ''; $('#seatForm').hidden = true; }
+  });
+  $('#seatFormCancel').addEventListener('click', function(){
+    $('#seatForm').hidden = true; $('#seatInput').value = '';
+  });
+
+  // takeoff
+  $('#btnTakeoff').addEventListener('click', onTakeoff);
+
+  // active banner -> flight tab
+  $('#activeBannerGo').addEventListener('click', function(){ setTab('flight'); });
+  $('#idleGo').addEventListener('click', function(){ setTab('boarding'); });
+
+  // tabbar
+  $('#tabbar').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-tab]') : null;
+    if (b) setTab(b.dataset.tab);
+  });
+
+  // view toggle
+  $('#viewToggle').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-view]') : null;
+    if (b) setView(b.dataset.view);
+  });
+
+  // sound sheet
+  $('#btnSound').addEventListener('click', function(){ syncSoundUI(); openSheet($('#soundSheet')); });
+  $('#soundClose').addEventListener('click', closeSheet);
+  $('#sheetBackdrop').addEventListener('click', closeSheet);
+  $$('.snd-row').forEach(function(row){
+    row.addEventListener('click', function(){ toggleSound(row.dataset.snd); });
+  });
+  $('#volRange').addEventListener('input', function(ev){
+    var v = parseInt(ev.target.value, 10);
+    if (!isFinite(v)) v = 70;
+    state.volume = v;
+    store.set('ff.volume', String(v));
+    $('#volVal').textContent = v + '%';
+    Sound.setVolume(v);
+  });
+
+  // pure mode
+  $('#btnPure').addEventListener('click', function(){ setPure(true); });
+  $('#pureExit').addEventListener('click', function(ev){ ev.stopPropagation(); setPure(false); });
+  $('#pureLayer').addEventListener('click', onPureTap);
+
+  // pause / end
+  $('#btnPause').addEventListener('click', togglePause);
+  $('#btnEnd').addEventListener('click', function(){
+    if (!flight) return;
+    var rem = remainingNow();
+    $('#endMsg').textContent = '아직 ' + fmtClock(rem / 1000) + ' 남았어요. 지금 내리면 이번 비행은 기록과 마일리지에 남지 않아요.';
+    openSheet($('#endSheet'));
+  });
+  $('#endClose').addEventListener('click', closeSheet);
+  $('#endCancel').addEventListener('click', closeSheet);
+  $('#endConfirm').addEventListener('click', function(){ closeSheet(); earlyEnd(); });
+
+  // landing overlay
+  $('#landingLog').addEventListener('click', function(){ closeLanding(); setTab('log'); });
+  $('#landingAgain').addEventListener('click', function(){ closeLanding(); setTab('boarding'); });
+
+  // log empty state button
+  $('#logList').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-goto-boarding]') : null;
+    if (b) setTab('boarding');
+  });
+
+  // resume ticking when app returns to foreground
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden && flight) tick();
+  });
+}
+
+/* ============================================================
+   Windows PC 위젯 — 접힌 미니 바 · 창 제어 · 끌어 옮기기
+============================================================ */
+function updateMiniBar(){
+  var bar = $('#miniBar'); if (!bar) return;
+  var has = !!flight;
+  bar.classList.toggle('is-paused', !!(flight && flight.paused));
+  var route = $('#mbRoute'), status = $('#mbStatus'), time = $('#mbTime');
+  var pause = $('#mbPause'), prog = $('#mbProgFill');
+  if (has){
+    var rem = remainingNow();
+    var dur = flight.durationMs || 1;
+    var prog01 = Math.min(1, Math.max(0, 1 - rem / dur));
+    var pct = Math.floor(prog01 * 100);
+    route.textContent = flight.origin + ' → ' + flight.dest;
+    time.textContent = fmtClock(Math.ceil(rem / 1000));
+    status.textContent = (flight.paused ? '일시정지 · ' : (flight.seatLabel ? flight.seatLabel + ' · ' : '')) + pct + '% 비행';
+    if (prog) prog.style.width = (prog01 * 100).toFixed(1) + '%';
+    pause.hidden = false;
+    pause.setAttribute('aria-label', flight.paused ? '계속 비행' : '일시정지');
+  } else if (landingVisible()){
+    route.textContent = '착륙 완료 ✈️';
+    status.textContent = '펼쳐서 결과 보기';
+    time.textContent = '00:00';
+    if (prog) prog.style.width = '100%';
+    pause.hidden = true;
+  } else {
+    route.textContent = '포커스 플라이트';
+    status.textContent = '탑승 준비 중';
+    time.textContent = '--:--';
+    if (prog) prog.style.width = '0%';
+    pause.hidden = true;
+  }
+}
+
+function setCollapsedUI(isCollapsed){
+  isCollapsed = !!isCollapsed;
+  if (isCollapsed && openSheetEl) closeSheet();
+  document.body.classList.toggle('collapsed', isCollapsed);
+  document.documentElement.classList.toggle('collapsed-root', isCollapsed);
+  updateMiniBar();
+}
+
+/* 아무 대나 잡고 끌면 창이 따라온다 (PC 앱 전용)
+   -webkit-app-region:drag 는 Windows 에서 그 위 버튼 클릭을 '창 끌기'로 먹는 일이 있어 쓰지 않고,
+   눌러서 4px 이상 움직이면 main 이 커서를 따라 창을 옮긴다. 버튼·입력칸·슬라이더는 평소대로 동작한다. */
+function bindDragAnywhere(){
+  if (!desktopApi || !desktopApi.dragStart) return;
+  var NO_DRAG = 'input,textarea,select,a,label,[contenteditable],button:not([data-drag-ok])';
+  var start = null, dragging = false, suppressClick = false;
+  function finish(){
+    if (dragging){
+      desktopApi.dragEnd();
+      suppressClick = true;
+      setTimeout(function(){ suppressClick = false; }, 0);
+    }
+    dragging = false; start = null;
+  }
+  document.addEventListener('pointerdown', function(e){
+    if (e.button !== 0 || (e.target.closest && e.target.closest(NO_DRAG))) return;
+    var t = e.target;
+    if (t.clientWidth && e.offsetX > t.clientWidth) return; // 스크롤바를 잡은 경우는 스크롤만
+    start = { x: e.screenX, y: e.screenY, id: e.pointerId, el: t };
+    dragging = false;
+  });
+  document.addEventListener('pointermove', function(e){
+    if (!start || dragging) return;
+    if (Math.abs(e.screenX - start.x) + Math.abs(e.screenY - start.y) < 4) return;
+    dragging = true;
+    try { start.el.setPointerCapture(start.id); } catch(err){}
+    desktopApi.dragStart();
+  });
+  document.addEventListener('pointerup', finish);
+  document.addEventListener('pointercancel', finish);
+  document.addEventListener('lostpointercapture', finish);
+  window.addEventListener('blur', finish);
+  /* 끌고 난 직후의 클릭(미니 바 펼치기 등)은 무시 */
+  document.addEventListener('click', function(e){
+    if (suppressClick){ e.stopPropagation(); e.preventDefault(); suppressClick = false; }
+  }, true);
+}
+
+function initDesktop(){
+  document.body.classList.toggle('is-desktop', !!desktopApi);
+  document.body.classList.toggle('is-web', !desktopApi);
+
+  if (!desktopApi){
+    /* 웹·PWA: 오프라인 캐시 서비스 워커 */
+    try {
+      if ('serviceWorker' in navigator && location.protocol === 'https:'){
+        navigator.serviceWorker.register('./sw.js').catch(function(){});
+      }
+    } catch(e){}
+    updateMiniBar();
+    return;
+  }
+
+  var pinBtn = $('#btnPin');
+  pinBtn.addEventListener('click', function(){
+    desktopApi.togglePin().then(function(v){ pinBtn.classList.toggle('is-on', !!v); }).catch(function(){});
+  });
+  $('#btnCollapse').addEventListener('click', function(){ desktopApi.setCollapsed(true); });
+  $('#btnCollapseFlight').addEventListener('click', function(){ desktopApi.setCollapsed(true); });
+  $('#btnHide').addEventListener('click', function(){ desktopApi.hideToTray(); });
+  $('#mbExpand').addEventListener('click', function(e){ e.stopPropagation(); desktopApi.setCollapsed(false); });
+  $('#mbInfo').addEventListener('click', function(){ desktopApi.setCollapsed(false); });
+  $('#mbPause').addEventListener('click', function(){ togglePause(); updateMiniBar(); });
+
+  desktopApi.onCollapsed(function(v){ setCollapsedUI(v); });
+  desktopApi.onPinChanged(function(v){ pinBtn.classList.toggle('is-on', !!v); });
+  desktopApi.isPinned().then(function(v){ pinBtn.classList.toggle('is-on', !!v); }).catch(function(){});
+  desktopApi.isCollapsed().then(function(v){ setCollapsedUI(v); }).catch(function(){});
+
+  bindDragAnywhere();
+  updateMiniBar();
+}
+
+/* ============================================================
+   init
+============================================================ */
+function init(){
+  initState();
+  buildStars();
+  applyTheme(state.theme, false);
+  syncSoundUI();
+  paintPause();
+  renderOrigin(); renderDest(); renderDuration(); renderSeats(); renderPass();
+
+  restoreActiveFlight();   // may auto-land an expired flight
+  refreshLiveUI();
+
+  var savedTab = sstore.get('ff.tab');
+  var startTab = (savedTab === 'boarding' || savedTab === 'flight' || savedTab === 'log') ? savedTab : (flight ? 'flight' : 'boarding');
+  if (landingVisible()) startTab = 'log';
+  setTab(startTab);
+  if (flight && startTab === 'flight' && sstore.get('ff.pure') === '1') setPure(true);
+
+  bindEvents();
+  initDesktop();
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
+</script>
+</body>
+</html>

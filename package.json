@@ -1,0 +1,66 @@
+{
+  "name": "focus-flight-widget",
+  "productName": "FocusFlight",
+  "version": "1.0.0",
+  "description": "탑승권을 찢고 이륙하는 집중 비행 타이머 — 포커스 플라이트 데스크톱 위젯",
+  "main": "electron/main.js",
+  "author": "Ondocha Studio",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --publish never",
+    "pack": "electron-builder --dir",
+    "verify": "node tools/verify.cjs && node tools/test-main-update.mjs"
+  },
+  "devDependencies": {
+    "electron": "^32.2.7",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.ondochastudio.focusflight",
+    "productName": "FocusFlight",
+    "copyright": "Ondocha Studio",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "build/*.png",
+      "build/*.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "FocusFlight-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "FocusFlight-Widget-${version}-portable.${ext}",
+      "requestExecutionLevel": "user"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "포커스 플라이트",
+      "artifactName": "FocusFlight-Setup-${version}.${ext}"
+    }
+  }
+}
